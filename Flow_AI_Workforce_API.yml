@@ -1,0 +1,4775 @@
+openapi: 3.0.3
+info:
+  title: Flow AI Workforce — Proposed MVP API
+  version: 1.6.0-draft
+  description: 'API สำหรับ Flow AI Workforce — แบบร่างสำหรับพัฒนา ไม่ใช่ API ที่ตรวจสอบว่าใช้งานจริงแล้ว
+
+    ลูกค้าชำระรายเดือนล่วงหน้า → เปิดสิทธิ์ตามแพ็กเกจ → เชื่อมแอปและสร้าง Agent เอง → สั่งงานผ่าน Web/LINE → ติดตามผลและอนุมัติเมื่อจำเป็น
+
+    Agent เป็น goal-driven: รับเป้าหมายทั่วไป วางแผน เลือก Native Tools ตามสิทธิ์ และตรวจสอบผล ไม่ผูกกับ Vendor
+    Bill หรือ Use Case ใด
+
+    Super Admin จัดการแพ็กเกจ ราคา โควตา ระบบ เว็บไซต์ และ Log ไม่สร้าง Agent หรืออนุมัติธุรกรรมแทนลูกค้า
+
+    ทุกการรันและการเรียก Tool ตรวจ subscription, tenant, user, agent, connection, quota และ approval ใน service/worker;
+    ไม่ hardcode commercial settings
+
+    ใช้ cleanstructure-go.md: Handler → Service → Repository/provider; RAM/Redis สำหรับบริบทชั่วคราว, PostgreSQL
+    สำหรับสถานะงาน; ไม่เก็บสำเนาข้อมูลธุรกิจถาวร
+
+    สเปคนี้รักษา API contract 64 operations เดิม; registration/login, payment gateway callback, วิธีเก็บ input reference
+    อย่างทนทานโดยไม่สำเนาข้อมูล และรายละเอียด model compatibility ยังต้องยืนยันก่อน implement. Native Tools ไม่ใช่
+    public REST endpoints.
+
+    V1.6: Vendor Bill/Morning Brief เป็นตัวอย่างเท่านั้น; AC28–AC30 ทดสอบเป้าหมายใหม่ หลาย Tools การขอข้อมูล การกู้คืน
+    และงานประจำทั่วไป. Auth/registration และ payment callback ยังเป็น implementation gates P02/P04; P09–P11 ต้องอนุมัติ
+    durable customer-controlled references ก่อนรับงานข้าม session. ดู MD ทั้งสองภาษา.'
+servers:
+- url: /
+paths:
+  /api/v1/packages:
+    get:
+      tags:
+      - 01 Customer - Subscription
+      summary: ดูแพ็กเกจรายเดือน
+      operationId: listPublishedPackages
+      description: Published package versions and prices only.
+      x-required-role: public
+      x-status: Proposed
+      security: []
+      parameters:
+      - $ref: '#/components/parameters/page2'
+      - $ref: '#/components/parameters/limit2'
+      responses:
+        '200':
+          $ref: '#/components/responses/listPublishedPackagesResponse200'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '422':
+          $ref: '#/components/responses/HTTP422'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '500':
+          $ref: '#/components/responses/HTTP500'
+        '502':
+          $ref: '#/components/responses/HTTP502'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+  /api/v1/subscription:
+    get:
+      tags:
+      - 01 Customer - Subscription
+      summary: ดูสถานะสมาชิกแบบชำระเงิน
+      operationId: getSubscription
+      description: Accessible before payment and after expiry.
+      x-required-role: member
+      x-status: Proposed
+      responses:
+        '200':
+          $ref: '#/components/responses/getSubscriptionResponse200'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '422':
+          $ref: '#/components/responses/HTTP422'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '500':
+          $ref: '#/components/responses/HTTP500'
+        '502':
+          $ref: '#/components/responses/HTTP502'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+  /api/v1/payments:
+    post:
+      tags:
+      - 01 Customer - Subscription
+      summary: เริ่มชำระเงิน
+      operationId: createCheckout
+      description: Price from server package version; idempotency required; pending until independently verified.
+      x-required-role: customer_admin
+      x-status: Proposed
+      parameters:
+      - $ref: '#/components/parameters/Idempotency_Key2'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CheckoutInput'
+      responses:
+        '201':
+          $ref: '#/components/responses/createCheckoutResponse201'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '422':
+          $ref: '#/components/responses/HTTP422'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '500':
+          $ref: '#/components/responses/HTTP500'
+        '502':
+          $ref: '#/components/responses/HTTP502'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+    get:
+      tags:
+      - 01 Customer - Subscription
+      summary: ดูประวัติการชำระเงิน
+      operationId: listPayments
+      description: ''
+      x-required-role: customer_admin
+      x-status: Proposed
+      parameters:
+      - $ref: '#/components/parameters/page2'
+      - $ref: '#/components/parameters/limit2'
+      responses:
+        '200':
+          $ref: '#/components/responses/listPaymentsResponse200'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '422':
+          $ref: '#/components/responses/HTTP422'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '500':
+          $ref: '#/components/responses/HTTP500'
+        '502':
+          $ref: '#/components/responses/HTTP502'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+  /api/v1/payments/{payment_id}:
+    get:
+      tags:
+      - 01 Customer - Subscription
+      summary: ดูรายละเอียดการชำระเงิน
+      operationId: getPayment
+      description: ''
+      x-required-role: customer_admin
+      x-status: Proposed
+      parameters:
+      - $ref: '#/components/parameters/payment_id'
+      responses:
+        '200':
+          $ref: '#/components/responses/getPaymentResponse200'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '422':
+          $ref: '#/components/responses/HTTP422'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '500':
+          $ref: '#/components/responses/HTTP500'
+        '502':
+          $ref: '#/components/responses/HTTP502'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+  /api/v1/companies/current:
+    get:
+      tags:
+      - 02 Customer - Company and Members
+      summary: ดูบริษัทปัจจุบัน
+      operationId: getCompany
+      description: Read active company from authenticated membership.
+      x-required-role: member
+      x-status: Proposed
+      responses:
+        '200':
+          $ref: '#/components/responses/getCompanyResponse200'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '422':
+          $ref: '#/components/responses/HTTP422'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '500':
+          $ref: '#/components/responses/HTTP500'
+        '502':
+          $ref: '#/components/responses/HTTP502'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+  /api/v1/members:
+    get:
+      tags:
+      - 02 Customer - Company and Members
+      summary: ดูสมาชิกบริษัท
+      operationId: listMembers
+      description: List memberships for current company.
+      x-required-role: customer_admin
+      x-status: Proposed
+      parameters:
+      - $ref: '#/components/parameters/page'
+      - $ref: '#/components/parameters/limit'
+      responses:
+        '200':
+          $ref: '#/components/responses/listMembersResponse200'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '422':
+          $ref: '#/components/responses/HTTP422'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '500':
+          $ref: '#/components/responses/HTTP500'
+        '502':
+          $ref: '#/components/responses/HTTP502'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+  /api/v1/members/{member_id}:
+    patch:
+      tags:
+      - 02 Customer - Company and Members
+      summary: แก้ไขสิทธิ์สมาชิก
+      operationId: updateMember
+      description: Change role or active status; prevent removal of last admin.
+      x-required-role: customer_admin
+      x-status: Proposed
+      parameters:
+      - $ref: '#/components/parameters/member_id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MemberUpdate'
+      responses:
+        '200':
+          $ref: '#/components/responses/updateMemberResponse200'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '422':
+          $ref: '#/components/responses/HTTP422'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '500':
+          $ref: '#/components/responses/HTTP500'
+        '502':
+          $ref: '#/components/responses/HTTP502'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+  /api/v1/connections:
+    get:
+      tags:
+      - 03 Customer - Connections
+      summary: ดูการเชื่อมต่อ
+      operationId: listConnections
+      description: 'List redacted provider connection metadata. Subscription policy: metadata/recovery only; no
+        provider execution.'
+      x-required-role: customer_admin
+      x-subscription-policy: metadata/recovery only; no provider execution
+      x-status: Proposed
+      parameters:
+      - $ref: '#/components/parameters/page'
+      - $ref: '#/components/parameters/limit'
+      responses:
+        '200':
+          $ref: '#/components/responses/listConnectionsResponse200'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '422':
+          $ref: '#/components/responses/HTTP422'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '500':
+          $ref: '#/components/responses/HTTP500'
+        '502':
+          $ref: '#/components/responses/HTTP502'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+    post:
+      tags:
+      - 03 Customer - Connections
+      summary: เพิ่มการเชื่อมต่อ
+      operationId: createConnection
+      description: 'Store encrypted provider credentials; one active LINE OA per company. Subscription policy: active
+        verified subscription + feature entitlement; recheck in service and worker. Authorized Customer Admin manages
+        own company only, not AA&CC platform staff.'
+      x-required-role: customer_admin
+      x-subscription-policy: active verified subscription + feature entitlement; recheck in service and worker
+      x-status: Proposed
+      parameters:
+      - $ref: '#/components/parameters/Idempotency_Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConnectionInput'
+      responses:
+        '201':
+          $ref: '#/components/responses/createConnectionResponse201'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '422':
+          $ref: '#/components/responses/HTTP422'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '500':
+          $ref: '#/components/responses/HTTP500'
+        '502':
+          $ref: '#/components/responses/HTTP502'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+  /api/v1/connections/{connection_id}/test:
+    post:
+      tags:
+      - 03 Customer - Connections
+      summary: ทดสอบการเชื่อมต่อ
+      operationId: testConnection
+      description: 'Validate credentials and capabilities; bounded provider requests. Subscription policy: active
+        verified subscription + feature entitlement; recheck in service and worker. Authorized Customer Admin manages
+        own company only, not AA&CC platform staff.'
+      x-required-role: customer_admin
+      x-subscription-policy: active verified subscription + feature entitlement; recheck in service and worker
+      x-status: Proposed
+      parameters:
+      - $ref: '#/components/parameters/connection_id'
+      responses:
+        '200':
+          $ref: '#/components/responses/createConnectionResponse201'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '422':
+          $ref: '#/components/responses/HTTP422'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '500':
+          $ref: '#/components/responses/HTTP500'
+        '502':
+          $ref: '#/components/responses/HTTP502'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+  /api/v1/connections/{connection_id}:
+    delete:
+      tags:
+      - 03 Customer - Connections
+      summary: ยกเลิกการเชื่อมต่อ
+      operationId: revokeConnection
+      description: 'Revoke local use and provider grant where supported; block dependent runs. Subscription policy:
+        metadata/recovery only; no provider execution. Authorized Customer Admin manages own company only, not AA&CC
+        platform staff.'
+      x-required-role: customer_admin
+      x-subscription-policy: metadata/recovery only; no provider execution
+      x-status: Proposed
+      parameters:
+      - $ref: '#/components/parameters/connection_id'
+      responses:
+        '204':
+          $ref: '#/components/responses/revokeConnectionResponse204'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '422':
+          $ref: '#/components/responses/HTTP422'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '500':
+          $ref: '#/components/responses/HTTP500'
+        '502':
+          $ref: '#/components/responses/HTTP502'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+  /api/v1/agents:
+    get:
+      tags:
+      - 04 Customer - Agents and Tools
+      summary: ดูรายการ Agent
+      operationId: listAgents
+      description: 'List agents visible to caller. Subscription policy: metadata/recovery only; no provider execution.'
+      x-required-role: member
+      x-subscription-policy: metadata/recovery only; no provider execution
+      x-status: Proposed
+      parameters:
+      - $ref: '#/components/parameters/page'
+      - $ref: '#/components/parameters/limit'
+      responses:
+        '200':
+          $ref: '#/components/responses/listAgentsResponse200'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '422':
+          $ref: '#/components/responses/HTTP422'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '500':
+          $ref: '#/components/responses/HTTP500'
+        '502':
+          $ref: '#/components/responses/HTTP502'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+    post:
+      tags:
+      - 04 Customer - Agents and Tools
+      summary: สร้าง Agent ของลูกค้า
+      operationId: createAgent
+      description: 'Create inactive agent; validate connection ownership and tool grants. Subscription policy: active
+        verified subscription + feature entitlement; recheck in service and worker. Authorized Customer Admin manages
+        own company only, not AA&CC platform staff. Enforce agent quota atomically.'
+      x-required-role: customer_admin
+      x-subscription-policy: active verified subscription + feature entitlement; recheck in service and worker
+      x-status: Proposed
+      parameters:
+      - $ref: '#/components/parameters/Idempotency_Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentInput'
+      responses:
+        '201':
+          $ref: '#/components/responses/createAgentResponse201'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '422':
+          $ref: '#/components/responses/HTTP422'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '500':
+          $ref: '#/components/responses/HTTP500'
+        '502':
+          $ref: '#/components/responses/HTTP502'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+  /api/v1/agents/{agent_id}:
+    get:
+      tags:
+      - 04 Customer - Agents and Tools
+      summary: ดูรายละเอียด Agent
+      operationId: getAgent
+      description: 'Read authorized agent. Subscription policy: metadata/recovery only; no provider execution.'
+      x-required-role: member
+      x-subscription-policy: metadata/recovery only; no provider execution
+      x-status: Proposed
+      parameters:
+      - $ref: '#/components/parameters/agent_id'
+      responses:
+        '200':
+          $ref: '#/components/responses/createAgentResponse201'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '422':
+          $ref: '#/components/responses/HTTP422'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '500':
+          $ref: '#/components/responses/HTTP500'
+        '502':
+          $ref: '#/components/responses/HTTP502'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+    put:
+      tags:
+      - 04 Customer - Agents and Tools
+      summary: แก้ไขการตั้งค่า Agent
+      operationId: updateAgent
+      description: 'Replace configuration; use If-Match version; revalidate grants. Subscription policy: active
+        verified subscription + feature entitlement; recheck in service and worker. Authorized Customer Admin manages
+        own company only, not AA&CC platform staff.'
+      x-required-role: customer_admin
+      x-subscription-policy: active verified subscription + feature entitlement; recheck in service and worker
+      x-status: Proposed
+      parameters:
+      - $ref: '#/components/parameters/agent_id'
+      - $ref: '#/components/parameters/If_Match'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentInput'
+      responses:
+        '200':
+          $ref: '#/components/responses/createAgentResponse201'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '422':
+          $ref: '#/components/responses/HTTP422'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '500':
+          $ref: '#/components/responses/HTTP500'
+        '502':
+          $ref: '#/components/responses/HTTP502'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+  /api/v1/agents/{agent_id}/activation:
+    patch:
+      tags:
+      - 04 Customer - Agents and Tools
+      summary: เปิดหรือปิด Agent
+      operationId: setAgentActivation
+      description: 'Enable only after successful connection and capability checks; use If-Match. Subscription policy:
+        allow deactivation; activation requires entitlement. Authorized Customer Admin manages own company only,
+        not AA&CC platform staff.'
+      x-required-role: customer_admin
+      x-subscription-policy: allow deactivation; activation requires entitlement
+      x-status: Proposed
+      parameters:
+      - $ref: '#/components/parameters/agent_id'
+      - $ref: '#/components/parameters/If_Match'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Activation'
+      responses:
+        '200':
+          $ref: '#/components/responses/createAgentResponse201'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '422':
+          $ref: '#/components/responses/HTTP422'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '500':
+          $ref: '#/components/responses/HTTP500'
+        '502':
+          $ref: '#/components/responses/HTTP502'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+  /api/v1/tools:
+    get:
+      tags:
+      - 04 Customer - Agents and Tools
+      summary: ดู Tools ที่ใช้ได้
+      operationId: listTools
+      description: 'List native capabilities available to caller and tenant; no arbitrary API invocation. Subscription
+        policy: metadata/recovery only; no provider execution.'
+      x-required-role: member
+      x-subscription-policy: metadata/recovery only; no provider execution
+      x-status: Proposed
+      parameters:
+      - $ref: '#/components/parameters/page'
+      - $ref: '#/components/parameters/limit'
+      responses:
+        '200':
+          $ref: '#/components/responses/listToolsResponse200'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '422':
+          $ref: '#/components/responses/HTTP422'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '500':
+          $ref: '#/components/responses/HTTP500'
+        '502':
+          $ref: '#/components/responses/HTTP502'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+  /api/v1/agents/{agent_id}/messages:
+    post:
+      tags:
+      - 04 Customer - Agents and Tools
+      summary: สั่ง Agent ทำงานด้วยภาษาธรรมชาติ
+      operationId: submitMessage
+      description: 'Durably queue user message; persist only customer-controlled input reference and operational
+        metadata. Subscription policy: active verified subscription + feature entitlement; recheck in service and
+        worker.'
+      x-required-role: operator
+      x-subscription-policy: active verified subscription + feature entitlement; recheck in service and worker
+      x-status: Proposed
+      parameters:
+      - $ref: '#/components/parameters/agent_id'
+      - $ref: '#/components/parameters/Idempotency_Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MessageInput'
+      responses:
+        '202':
+          $ref: '#/components/responses/submitMessageResponse202'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '422':
+          $ref: '#/components/responses/HTTP422'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '500':
+          $ref: '#/components/responses/HTTP500'
+        '502':
+          $ref: '#/components/responses/HTTP502'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+  /api/v1/tasks:
+    get:
+      tags:
+      - 05 Customer - Tasks
+      summary: ดูงานที่มอบหมาย
+      operationId: listTasks
+      description: 'List authorized assignments. Subscription policy: metadata/recovery only; no provider execution.'
+      x-required-role: member
+      x-subscription-policy: metadata/recovery only; no provider execution
+      x-status: Proposed
+      parameters:
+      - $ref: '#/components/parameters/page'
+      - $ref: '#/components/parameters/limit'
+      responses:
+        '200':
+          $ref: '#/components/responses/listTasksResponse200'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '422':
+          $ref: '#/components/responses/HTTP422'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '500':
+          $ref: '#/components/responses/HTTP500'
+        '502':
+          $ref: '#/components/responses/HTTP502'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+    post:
+      tags:
+      - 05 Customer - Tasks
+      summary: สร้างงานทันทีหรืองานตามเวลา
+      operationId: createTask
+      description: 'Create pending-confirmation task; validate customer-controlled instruction reference. Subscription
+        policy: active verified subscription + feature entitlement; recheck in service and worker.'
+      x-required-role: operator
+      x-subscription-policy: active verified subscription + feature entitlement; recheck in service and worker
+      x-status: Proposed
+      parameters:
+      - $ref: '#/components/parameters/Idempotency_Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskInput'
+      responses:
+        '201':
+          $ref: '#/components/responses/createTaskResponse201'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '422':
+          $ref: '#/components/responses/HTTP422'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '500':
+          $ref: '#/components/responses/HTTP500'
+        '502':
+          $ref: '#/components/responses/HTTP502'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+  /api/v1/tasks/{task_id}:
+    get:
+      tags:
+      - 05 Customer - Tasks
+      summary: ดูรายละเอียดงาน
+      operationId: getTask
+      description: 'Read authorized assignment. Subscription policy: metadata/recovery only; no provider execution.'
+      x-required-role: member
+      x-subscription-policy: metadata/recovery only; no provider execution
+      x-status: Proposed
+      parameters:
+      - $ref: '#/components/parameters/task_id'
+      responses:
+        '200':
+          $ref: '#/components/responses/createTaskResponse201'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '422':
+          $ref: '#/components/responses/HTTP422'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '500':
+          $ref: '#/components/responses/HTTP500'
+        '502':
+          $ref: '#/components/responses/HTTP502'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+    put:
+      tags:
+      - 05 Customer - Tasks
+      summary: แก้ไขงาน
+      operationId: updateTask
+      description: 'Replace task configuration using If-Match; reset confirmation for changed scope. Subscription
+        policy: active verified subscription + feature entitlement; recheck in service and worker.'
+      x-required-role: operator
+      x-subscription-policy: active verified subscription + feature entitlement; recheck in service and worker
+      x-status: Proposed
+      parameters:
+      - $ref: '#/components/parameters/task_id'
+      - $ref: '#/components/parameters/If_Match'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskInput'
+      responses:
+        '200':
+          $ref: '#/components/responses/createTaskResponse201'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '422':
+          $ref: '#/components/responses/HTTP422'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '500':
+          $ref: '#/components/responses/HTTP500'
+        '502':
+          $ref: '#/components/responses/HTTP502'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+  /api/v1/tasks/{task_id}/transition:
+    post:
+      tags:
+      - 05 Customer - Tasks
+      summary: ยืนยัน หยุด เริ่มต่อ หรือยกเลิกงาน
+      operationId: transitionTask
+      description: 'Confirm, pause, resume or cancel assignment with optimistic concurrency. Subscription policy:
+        allow pause/cancel without subscription; activation/resume requires entitlement.'
+      x-required-role: operator
+      x-subscription-policy: allow pause/cancel without subscription; activation/resume requires entitlement
+      x-status: Proposed
+      parameters:
+      - $ref: '#/components/parameters/task_id'
+      - $ref: '#/components/parameters/Idempotency_Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskTransition'
+      responses:
+        '200':
+          $ref: '#/components/responses/createTaskResponse201'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '422':
+          $ref: '#/components/responses/HTTP422'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '500':
+          $ref: '#/components/responses/HTTP500'
+        '502':
+          $ref: '#/components/responses/HTTP502'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+  /api/v1/tasks/{task_id}/runs:
+    post:
+      tags:
+      - 05 Customer - Tasks
+      summary: สั่งรันงานทันที
+      operationId: runTask
+      description: 'Queue one manual run of active assignment; deduplicate request. Subscription policy: active
+        verified subscription + feature entitlement; recheck in service and worker.'
+      x-required-role: operator
+      x-subscription-policy: active verified subscription + feature entitlement; recheck in service and worker
+      x-status: Proposed
+      parameters:
+      - $ref: '#/components/parameters/task_id'
+      - $ref: '#/components/parameters/Idempotency_Key'
+      responses:
+        '202':
+          $ref: '#/components/responses/submitMessageResponse202'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '422':
+          $ref: '#/components/responses/HTTP422'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '500':
+          $ref: '#/components/responses/HTTP500'
+        '502':
+          $ref: '#/components/responses/HTTP502'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+  /api/v1/sessions/{session_id}:
+    get:
+      tags:
+      - 06 Customer - Executions and Sessions
+      summary: ดูบริบทสนทนาชั่วคราว
+      operationId: getSession
+      description: Return caller-owned temporary messages if retained; 404 after expiration.
+      x-required-role: operator
+      x-status: Proposed
+      parameters:
+      - $ref: '#/components/parameters/session_id'
+      responses:
+        '200':
+          $ref: '#/components/responses/getSessionResponse200'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '422':
+          $ref: '#/components/responses/HTTP422'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '500':
+          $ref: '#/components/responses/HTTP500'
+        '502':
+          $ref: '#/components/responses/HTTP502'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+    delete:
+      tags:
+      - 06 Customer - Executions and Sessions
+      summary: ล้างบริบทสนทนา
+      operationId: deleteSession
+      description: Clear temporary conversation data; does not cancel durable tasks.
+      x-required-role: operator
+      x-status: Proposed
+      parameters:
+      - $ref: '#/components/parameters/session_id'
+      responses:
+        '204':
+          $ref: '#/components/responses/revokeConnectionResponse204'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '422':
+          $ref: '#/components/responses/HTTP422'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '500':
+          $ref: '#/components/responses/HTTP500'
+        '502':
+          $ref: '#/components/responses/HTTP502'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+  /api/v1/executions:
+    get:
+      tags:
+      - 06 Customer - Executions and Sessions
+      summary: ดูประวัติการทำงาน
+      operationId: listExecutions
+      description: 'List permitted execution metadata. Subscription policy: metadata/recovery only; no provider
+        execution.'
+      x-required-role: member
+      x-subscription-policy: metadata/recovery only; no provider execution
+      x-status: Proposed
+      parameters:
+      - $ref: '#/components/parameters/page'
+      - $ref: '#/components/parameters/limit'
+      responses:
+        '200':
+          $ref: '#/components/responses/listExecutionsResponse200'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '422':
+          $ref: '#/components/responses/HTTP422'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '500':
+          $ref: '#/components/responses/HTTP500'
+        '502':
+          $ref: '#/components/responses/HTTP502'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+  /api/v1/executions/{execution_id}:
+    get:
+      tags:
+      - 06 Customer - Executions and Sessions
+      summary: ดูสถานะการทำงาน
+      operationId: getExecution
+      description: 'Read execution status and authorized result reference. Subscription policy: metadata/recovery
+        only; no provider execution.'
+      x-required-role: member
+      x-subscription-policy: metadata/recovery only; no provider execution
+      x-status: Proposed
+      parameters:
+      - $ref: '#/components/parameters/execution_id'
+      responses:
+        '200':
+          $ref: '#/components/responses/getExecutionResponse200'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '422':
+          $ref: '#/components/responses/HTTP422'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '500':
+          $ref: '#/components/responses/HTTP500'
+        '502':
+          $ref: '#/components/responses/HTTP502'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+  /api/v1/executions/{execution_id}/cancel:
+    post:
+      tags:
+      - 06 Customer - Executions and Sessions
+      summary: ยกเลิกการทำงาน
+      operationId: cancelExecution
+      description: 'Request cooperative cancellation; cannot undo completed external actions. Subscription policy:
+        metadata/recovery only; no provider execution.'
+      x-required-role: operator
+      x-subscription-policy: metadata/recovery only; no provider execution
+      x-status: Proposed
+      parameters:
+      - $ref: '#/components/parameters/execution_id'
+      - $ref: '#/components/parameters/Idempotency_Key'
+      responses:
+        '202':
+          $ref: '#/components/responses/submitMessageResponse202'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '422':
+          $ref: '#/components/responses/HTTP422'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '500':
+          $ref: '#/components/responses/HTTP500'
+        '502':
+          $ref: '#/components/responses/HTTP502'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+  /api/v1/executions/{execution_id}/retry:
+    post:
+      tags:
+      - 06 Customer - Executions and Sessions
+      summary: ลองทำงานที่ล้มเหลวอีกครั้ง
+      operationId: retryExecution
+      description: 'Retry eligible failed step only; reconcile ambiguous write first. Subscription policy: active
+        verified subscription + feature entitlement; recheck in service and worker.'
+      x-required-role: operator
+      x-subscription-policy: active verified subscription + feature entitlement; recheck in service and worker
+      x-status: Proposed
+      parameters:
+      - $ref: '#/components/parameters/execution_id'
+      - $ref: '#/components/parameters/Idempotency_Key'
+      responses:
+        '202':
+          $ref: '#/components/responses/submitMessageResponse202'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '422':
+          $ref: '#/components/responses/HTTP422'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '500':
+          $ref: '#/components/responses/HTTP500'
+        '502':
+          $ref: '#/components/responses/HTTP502'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+  /api/v1/executions/{execution_id}/messages:
+    post:
+      tags:
+      - 06 Customer - Executions and Sessions
+      summary: ส่งข้อมูลเพิ่มเติมให้ Agent
+      operationId: provideInformation
+      description: 'Resume waiting-for-information execution with authorized input. Subscription policy: active
+        verified subscription + feature entitlement; recheck in service and worker.'
+      x-required-role: operator
+      x-subscription-policy: active verified subscription + feature entitlement; recheck in service and worker
+      x-status: Proposed
+      parameters:
+      - $ref: '#/components/parameters/execution_id'
+      - $ref: '#/components/parameters/Idempotency_Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MessageInput'
+      responses:
+        '202':
+          $ref: '#/components/responses/submitMessageResponse202'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '422':
+          $ref: '#/components/responses/HTTP422'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '500':
+          $ref: '#/components/responses/HTTP500'
+        '502':
+          $ref: '#/components/responses/HTTP502'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+  /api/v1/approvals:
+    get:
+      tags:
+      - 07 Customer - Approvals and Audit
+      summary: ดูรายการรออนุมัติ
+      operationId: listApprovals
+      description: 'List approvals assigned to authenticated approver. Subscription policy: metadata/recovery only;
+        no provider execution.'
+      x-required-role: approver
+      x-subscription-policy: metadata/recovery only; no provider execution
+      x-status: Proposed
+      parameters:
+      - $ref: '#/components/parameters/page'
+      - $ref: '#/components/parameters/limit'
+      responses:
+        '200':
+          $ref: '#/components/responses/listApprovalsResponse200'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '422':
+          $ref: '#/components/responses/HTTP422'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '500':
+          $ref: '#/components/responses/HTTP500'
+        '502':
+          $ref: '#/components/responses/HTTP502'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+  /api/v1/approvals/{approval_id}:
+    get:
+      tags:
+      - 07 Customer - Approvals and Audit
+      summary: ดูข้อเสนอรออนุมัติ
+      operationId: getApproval
+      description: 'Read exact proposal reference and digest. Subscription policy: metadata/recovery only; no provider
+        execution.'
+      x-required-role: approver
+      x-subscription-policy: metadata/recovery only; no provider execution
+      x-status: Proposed
+      parameters:
+      - $ref: '#/components/parameters/approval_id'
+      responses:
+        '200':
+          $ref: '#/components/responses/getApprovalResponse200'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '422':
+          $ref: '#/components/responses/HTTP422'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '500':
+          $ref: '#/components/responses/HTTP500'
+        '502':
+          $ref: '#/components/responses/HTTP502'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+  /api/v1/approvals/{approval_id}/decision:
+    post:
+      tags:
+      - 07 Customer - Approvals and Audit
+      summary: อนุมัติหรือปฏิเสธ
+      operationId: decideApproval
+      description: 'Atomically decide once; verify digest/version/expiry; enqueue approved action. Subscription
+        policy: active verified subscription + feature entitlement; recheck in service and worker.'
+      x-required-role: approver
+      x-subscription-policy: active verified subscription + feature entitlement; recheck in service and worker
+      x-status: Proposed
+      parameters:
+      - $ref: '#/components/parameters/approval_id'
+      - $ref: '#/components/parameters/Idempotency_Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApprovalDecision'
+      responses:
+        '200':
+          $ref: '#/components/responses/getApprovalResponse200'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '422':
+          $ref: '#/components/responses/HTTP422'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '500':
+          $ref: '#/components/responses/HTTP500'
+        '502':
+          $ref: '#/components/responses/HTTP502'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+  /api/v1/audit-events:
+    get:
+      tags:
+      - 07 Customer - Approvals and Audit
+      summary: ดูประวัติกิจกรรมบริษัท
+      operationId: listAuditEvents
+      description: List redacted business audit events.
+      x-required-role: customer_admin
+      x-status: Proposed
+      parameters:
+      - $ref: '#/components/parameters/page'
+      - $ref: '#/components/parameters/limit'
+      responses:
+        '200':
+          $ref: '#/components/responses/listAuditEventsResponse200'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '422':
+          $ref: '#/components/responses/HTTP422'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '500':
+          $ref: '#/components/responses/HTTP500'
+        '502':
+          $ref: '#/components/responses/HTTP502'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+  /api/v1/connections/oauth/start:
+    post:
+      tags:
+      - 08 System - OAuth and LINE
+      summary: เริ่มเชื่อม OAuth
+      operationId: startOAuth
+      description: 'Generate short-lived state and authorization URL for fixed provider. Subscription policy: active
+        verified subscription + feature entitlement; recheck in service and worker. Authorized Customer Admin manages
+        own company only, not AA&CC platform staff.'
+      x-required-role: customer_admin
+      x-subscription-policy: active verified subscription + feature entitlement; recheck in service and worker
+      x-status: Proposed
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OAuthStart'
+      responses:
+        '200':
+          $ref: '#/components/responses/startOAuthResponse200'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '422':
+          $ref: '#/components/responses/HTTP422'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '500':
+          $ref: '#/components/responses/HTTP500'
+        '502':
+          $ref: '#/components/responses/HTTP502'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+  /api/v1/connections/oauth/{provider}/callback:
+    get:
+      tags:
+      - 08 System - OAuth and LINE
+      summary: รับผล OAuth
+      operationId: oauthCallback
+      description: Validate state, user, tenant and provider; recheck current customer-admin grant and active subscription
+        before exchanging code; redirect to allowlisted UI.
+      x-required-role: oauth
+      x-subscription-policy: active verified subscription + feature entitlement; recheck at callback
+      x-status: Proposed
+      security: []
+      parameters:
+      - $ref: '#/components/parameters/provider'
+      - $ref: '#/components/parameters/code'
+      - $ref: '#/components/parameters/state'
+      - $ref: '#/components/parameters/error'
+      responses:
+        '303':
+          $ref: '#/components/responses/oauthCallbackResponse303'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '422':
+          $ref: '#/components/responses/HTTP422'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '500':
+          $ref: '#/components/responses/HTTP500'
+        '502':
+          $ref: '#/components/responses/HTTP502'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+  /api/v1/line/binding-code:
+    post:
+      tags:
+      - 08 System - OAuth and LINE
+      summary: สร้างรหัสผูก LINE
+      operationId: createLineBindingCode
+      description: 'Create short-lived single-use code to bind authenticated user to LINE identity. Subscription
+        policy: active verified subscription + feature entitlement; recheck in service and worker.'
+      x-required-role: member
+      x-subscription-policy: active verified subscription + feature entitlement; recheck in service and worker
+      x-status: Proposed
+      responses:
+        '201':
+          $ref: '#/components/responses/createLineBindingCodeResponse201'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '422':
+          $ref: '#/components/responses/HTTP422'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '500':
+          $ref: '#/components/responses/HTTP500'
+        '502':
+          $ref: '#/components/responses/HTTP502'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+  /webhooks/line/{connection_id}:
+    post:
+      tags:
+      - 08 System - OAuth and LINE
+      summary: รับข้อความและการอนุมัติจาก LINE
+      operationId: receiveLineWebhook
+      description: 'Verify signature on raw body; deduplicate events; durably accept before acknowledgment; resolve
+        LINE binding. Subscription policy: verify signature; acknowledge valid event; gate agent/approval execution
+        in service; allow billing notice.'
+      x-required-role: line
+      x-subscription-policy: verify signature; acknowledge valid event; gate agent/approval execution in service;
+        allow billing notice
+      x-status: Proposed
+      security:
+      - lineSignature: []
+      parameters:
+      - $ref: '#/components/parameters/connection_id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                destination:
+                  type: string
+                events:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: true
+              required:
+              - events
+      responses:
+        '200':
+          $ref: '#/components/responses/revokeConnectionResponse204'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '422':
+          $ref: '#/components/responses/HTTP422'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '500':
+          $ref: '#/components/responses/HTTP500'
+        '502':
+          $ref: '#/components/responses/HTTP502'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+  /api/v1/admin/overview:
+    get:
+      tags:
+      - 09 Admin - Overview
+      summary: ดูภาพรวมแพลตฟอร์ม
+      operationId: getAdminOverview
+      description: ''
+      x-required-role: platform_admin
+      x-status: Proposed
+      responses:
+        '200':
+          $ref: '#/components/responses/getAdminOverviewResponse200'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '422':
+          $ref: '#/components/responses/HTTP422'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '500':
+          $ref: '#/components/responses/HTTP500'
+        '502':
+          $ref: '#/components/responses/HTTP502'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+  /api/v1/admin/packages:
+    get:
+      tags:
+      - 10 Admin - Packages and Catalog
+      summary: ดูแพ็กเกจทั้งหมด
+      operationId: listAdminPackages
+      description: ''
+      x-required-role: platform_admin
+      x-status: Proposed
+      parameters:
+      - $ref: '#/components/parameters/page2'
+      - $ref: '#/components/parameters/limit2'
+      responses:
+        '200':
+          $ref: '#/components/responses/listPublishedPackagesResponse200'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '422':
+          $ref: '#/components/responses/HTTP422'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '500':
+          $ref: '#/components/responses/HTTP500'
+        '502':
+          $ref: '#/components/responses/HTTP502'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+    post:
+      tags:
+      - 10 Admin - Packages and Catalog
+      summary: สร้างแพ็กเกจ
+      operationId: createPackage
+      description: Validate implemented feature codes; no arbitrary executable configuration.
+      x-required-role: platform_admin
+      x-status: Proposed
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PackageInput'
+      responses:
+        '201':
+          $ref: '#/components/responses/createPackageResponse201'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '422':
+          $ref: '#/components/responses/HTTP422'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '500':
+          $ref: '#/components/responses/HTTP500'
+        '502':
+          $ref: '#/components/responses/HTTP502'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+  /api/v1/admin/packages/{package_id}:
+    get:
+      tags:
+      - 10 Admin - Packages and Catalog
+      summary: ดูรายละเอียดแพ็กเกจ
+      operationId: getAdminPackage
+      description: ''
+      x-required-role: platform_admin
+      x-status: Proposed
+      parameters:
+      - $ref: '#/components/parameters/package_id'
+      responses:
+        '200':
+          $ref: '#/components/responses/getAdminPackageResponse200'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '422':
+          $ref: '#/components/responses/HTTP422'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '500':
+          $ref: '#/components/responses/HTTP500'
+        '502':
+          $ref: '#/components/responses/HTTP502'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+    put:
+      tags:
+      - 10 Admin - Packages and Catalog
+      summary: เผยแพร่แพ็กเกจเวอร์ชันใหม่
+      operationId: publishPackageVersion
+      description: Create immutable version; existing paid entitlements retained until renewal unless explicit migration
+        with consent.
+      x-required-role: platform_admin
+      x-status: Proposed
+      parameters:
+      - $ref: '#/components/parameters/package_id'
+      - $ref: '#/components/parameters/If_Match2'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PackageInput'
+      responses:
+        '200':
+          $ref: '#/components/responses/getAdminPackageResponse200'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '422':
+          $ref: '#/components/responses/HTTP422'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '500':
+          $ref: '#/components/responses/HTTP500'
+        '502':
+          $ref: '#/components/responses/HTTP502'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+  /api/v1/admin/catalog:
+    get:
+      tags:
+      - 10 Admin - Packages and Catalog
+      summary: ดูความสามารถของระบบ
+      operationId: listAdminCatalog
+      description: ''
+      x-required-role: platform_admin
+      x-status: Proposed
+      parameters:
+      - $ref: '#/components/parameters/page2'
+      - $ref: '#/components/parameters/limit2'
+      responses:
+        '200':
+          $ref: '#/components/responses/listAdminCatalogResponse200'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '422':
+          $ref: '#/components/responses/HTTP422'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '500':
+          $ref: '#/components/responses/HTTP500'
+        '502':
+          $ref: '#/components/responses/HTTP502'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+  /api/v1/admin/catalog/{feature_code}:
+    patch:
+      tags:
+      - 10 Admin - Packages and Catalog
+      summary: เปิดหรือปิดความสามารถ
+      operationId: updateAdminCatalog
+      description: Enable/disable implemented capabilities globally; code identity immutable.
+      x-required-role: platform_admin
+      x-status: Proposed
+      parameters:
+      - $ref: '#/components/parameters/feature_code'
+      - $ref: '#/components/parameters/If_Match2'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminCatalogItem'
+      responses:
+        '200':
+          $ref: '#/components/responses/updateAdminCatalogResponse200'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '422':
+          $ref: '#/components/responses/HTTP422'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '500':
+          $ref: '#/components/responses/HTTP500'
+        '502':
+          $ref: '#/components/responses/HTTP502'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+  /api/v1/admin/companies:
+    get:
+      tags:
+      - 11 Admin - Companies and Payments
+      summary: ดูบริษัทลูกค้า
+      operationId: listAdminCompanies
+      description: ''
+      x-required-role: platform_admin
+      x-status: Proposed
+      parameters:
+      - $ref: '#/components/parameters/page2'
+      - $ref: '#/components/parameters/limit2'
+      responses:
+        '200':
+          $ref: '#/components/responses/listAdminCompaniesResponse200'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '422':
+          $ref: '#/components/responses/HTTP422'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '500':
+          $ref: '#/components/responses/HTTP500'
+        '502':
+          $ref: '#/components/responses/HTTP502'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+  /api/v1/admin/companies/{company_id}:
+    get:
+      tags:
+      - 11 Admin - Companies and Payments
+      summary: ดูรายละเอียดบริษัทลูกค้า
+      operationId: getAdminCompany
+      description: ''
+      x-required-role: platform_admin
+      x-status: Proposed
+      parameters:
+      - $ref: '#/components/parameters/company_id'
+      responses:
+        '200':
+          $ref: '#/components/responses/getAdminCompanyResponse200'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '422':
+          $ref: '#/components/responses/HTTP422'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '500':
+          $ref: '#/components/responses/HTTP500'
+        '502':
+          $ref: '#/components/responses/HTTP502'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+    patch:
+      tags:
+      - 11 Admin - Companies and Payments
+      summary: ระงับหรือคืนสิทธิ์บริษัท
+      operationId: setCompanySuspension
+      description: ''
+      x-required-role: platform_admin
+      x-status: Proposed
+      parameters:
+      - $ref: '#/components/parameters/company_id'
+      - $ref: '#/components/parameters/If_Match2'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminCompanyUpdate'
+      responses:
+        '200':
+          $ref: '#/components/responses/getAdminCompanyResponse200'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '422':
+          $ref: '#/components/responses/HTTP422'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '500':
+          $ref: '#/components/responses/HTTP500'
+        '502':
+          $ref: '#/components/responses/HTTP502'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+  /api/v1/admin/companies/{company_id}/subscription:
+    get:
+      tags:
+      - 11 Admin - Companies and Payments
+      summary: ดู Subscription ของบริษัท
+      operationId: getAdminSubscription
+      description: ''
+      x-required-role: platform_admin
+      x-status: Proposed
+      parameters:
+      - $ref: '#/components/parameters/company_id'
+      responses:
+        '200':
+          $ref: '#/components/responses/getSubscriptionResponse200'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '422':
+          $ref: '#/components/responses/HTTP422'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '500':
+          $ref: '#/components/responses/HTTP500'
+        '502':
+          $ref: '#/components/responses/HTTP502'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+  /api/v1/admin/payments:
+    get:
+      tags:
+      - 11 Admin - Companies and Payments
+      summary: ดูรายการชำระเงินทั้งหมด
+      operationId: listAdminPayments
+      description: ''
+      x-required-role: platform_admin
+      x-status: Proposed
+      parameters:
+      - $ref: '#/components/parameters/page2'
+      - $ref: '#/components/parameters/limit2'
+      responses:
+        '200':
+          $ref: '#/components/responses/listPaymentsResponse200'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '422':
+          $ref: '#/components/responses/HTTP422'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '500':
+          $ref: '#/components/responses/HTTP500'
+        '502':
+          $ref: '#/components/responses/HTTP502'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+  /api/v1/admin/payments/{payment_id}/verify:
+    post:
+      tags:
+      - 11 Admin - Companies and Payments
+      summary: ตรวจสอบการชำระเงิน
+      operationId: verifyPayment
+      description: Manual independent verification only if enabled; check evidence and amount, prevent replay, atomically
+        activate subscription; audit. No trust in client confirmation.
+      x-required-role: platform_finance
+      x-status: Proposed
+      parameters:
+      - $ref: '#/components/parameters/payment_id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaymentVerification'
+      responses:
+        '200':
+          $ref: '#/components/responses/createCheckoutResponse201'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '422':
+          $ref: '#/components/responses/HTTP422'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '500':
+          $ref: '#/components/responses/HTTP500'
+        '502':
+          $ref: '#/components/responses/HTTP502'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+  /api/v1/admin/companies/{company_id}/members:
+    get:
+      tags:
+      - 11 Admin - Companies and Payments
+      summary: ดูสมาชิกบริษัทลูกค้า
+      operationId: listAdminCompanyMembers
+      description: ''
+      x-required-role: platform_admin
+      x-status: Proposed
+      parameters:
+      - $ref: '#/components/parameters/company_id'
+      - $ref: '#/components/parameters/page2'
+      - $ref: '#/components/parameters/limit2'
+      responses:
+        '200':
+          $ref: '#/components/responses/listAdminCompanyMembersResponse200'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '422':
+          $ref: '#/components/responses/HTTP422'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '500':
+          $ref: '#/components/responses/HTTP500'
+        '502':
+          $ref: '#/components/responses/HTTP502'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+  /api/v1/admin/companies/{company_id}/members/{member_id}:
+    patch:
+      tags:
+      - 11 Admin - Companies and Payments
+      summary: จัดการสถานะสมาชิกบริษัทลูกค้า
+      operationId: updateAdminCompanyMember
+      description: Audited support action; cannot grant business approval or bypass entitlement.
+      x-required-role: platform_admin
+      x-status: Proposed
+      parameters:
+      - $ref: '#/components/parameters/company_id'
+      - $ref: '#/components/parameters/member_id'
+      - $ref: '#/components/parameters/If_Match2'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminMemberUpdate'
+      responses:
+        '200':
+          $ref: '#/components/responses/updateAdminCompanyMemberResponse200'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '422':
+          $ref: '#/components/responses/HTTP422'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '500':
+          $ref: '#/components/responses/HTTP500'
+        '502':
+          $ref: '#/components/responses/HTTP502'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+  /api/v1/admin/settings:
+    get:
+      tags:
+      - 12 Admin - Settings and Logs
+      summary: ดูการตั้งค่าระบบ
+      operationId: getAdminSettings
+      description: ''
+      x-required-role: platform_admin
+      x-status: Proposed
+      responses:
+        '200':
+          $ref: '#/components/responses/getAdminSettingsResponse200'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '422':
+          $ref: '#/components/responses/HTTP422'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '500':
+          $ref: '#/components/responses/HTTP500'
+        '502':
+          $ref: '#/components/responses/HTTP502'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+    put:
+      tags:
+      - 12 Admin - Settings and Logs
+      summary: แก้ไขการตั้งค่าระบบ
+      operationId: updateAdminSettings
+      description: Validate privacy and legal retention constraints; no arbitrary secrets or code.
+      x-required-role: platform_admin
+      x-status: Proposed
+      parameters:
+      - $ref: '#/components/parameters/If_Match2'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSettings'
+      responses:
+        '200':
+          $ref: '#/components/responses/getAdminSettingsResponse200'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '422':
+          $ref: '#/components/responses/HTTP422'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '500':
+          $ref: '#/components/responses/HTTP500'
+        '502':
+          $ref: '#/components/responses/HTTP502'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+  /api/v1/admin/log-cleanups:
+    post:
+      tags:
+      - 12 Admin - Settings and Logs
+      summary: สั่งล้าง Log ตามนโยบาย
+      operationId: createLogCleanup
+      description: Async cleanup; enforce retention/legal hold and preserve minimal cleanup audit. No deletion of
+        payment or active action state.
+      x-required-role: platform_admin
+      x-status: Proposed
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CleanupRequest'
+      responses:
+        '202':
+          $ref: '#/components/responses/createLogCleanupResponse202'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '422':
+          $ref: '#/components/responses/HTTP422'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '500':
+          $ref: '#/components/responses/HTTP500'
+        '502':
+          $ref: '#/components/responses/HTTP502'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+  /api/v1/admin/log-cleanups/{job_id}:
+    get:
+      tags:
+      - 12 Admin - Settings and Logs
+      summary: ดูสถานะการล้าง Log
+      operationId: getLogCleanup
+      description: ''
+      x-required-role: platform_admin
+      x-status: Proposed
+      parameters:
+      - $ref: '#/components/parameters/job_id'
+      responses:
+        '200':
+          $ref: '#/components/responses/getLogCleanupResponse200'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '422':
+          $ref: '#/components/responses/HTTP422'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '500':
+          $ref: '#/components/responses/HTTP500'
+        '502':
+          $ref: '#/components/responses/HTTP502'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+  /api/v1/admin/audit-events:
+    get:
+      tags:
+      - 12 Admin - Settings and Logs
+      summary: ดู Audit ของแพลตฟอร์ม
+      operationId: listPlatformAudit
+      description: ''
+      x-required-role: platform_admin
+      x-status: Proposed
+      parameters:
+      - $ref: '#/components/parameters/page2'
+      - $ref: '#/components/parameters/limit2'
+      responses:
+        '200':
+          $ref: '#/components/responses/listPlatformAuditResponse200'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '422':
+          $ref: '#/components/responses/HTTP422'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '500':
+          $ref: '#/components/responses/HTTP500'
+        '502':
+          $ref: '#/components/responses/HTTP502'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+  /api/v1/admin/staff:
+    get:
+      tags:
+      - 13 Admin - Staff and Website
+      summary: ดูผู้ดูแลแพลตฟอร์ม
+      operationId: listAdminStaff
+      description: ''
+      x-required-role: platform_admin
+      x-status: Proposed
+      parameters:
+      - $ref: '#/components/parameters/page2'
+      - $ref: '#/components/parameters/limit2'
+      responses:
+        '200':
+          $ref: '#/components/responses/listAdminStaffResponse200'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '422':
+          $ref: '#/components/responses/HTTP422'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '500':
+          $ref: '#/components/responses/HTTP500'
+        '502':
+          $ref: '#/components/responses/HTTP502'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+  /api/v1/admin/staff/{user_id}:
+    put:
+      tags:
+      - 13 Admin - Staff and Website
+      summary: จัดการสิทธิ์ผู้ดูแลแพลตฟอร์ม
+      operationId: setAdminStaff
+      description: Step-up authentication; prevent removal of last owner; no self escalation.
+      x-required-role: platform_owner
+      x-status: Proposed
+      parameters:
+      - $ref: '#/components/parameters/user_id'
+      - $ref: '#/components/parameters/If_Match2'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminStaff'
+      responses:
+        '200':
+          $ref: '#/components/responses/setAdminStaffResponse200'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '422':
+          $ref: '#/components/responses/HTTP422'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '500':
+          $ref: '#/components/responses/HTTP500'
+        '502':
+          $ref: '#/components/responses/HTTP502'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+  /api/v1/admin/content:
+    get:
+      tags:
+      - 13 Admin - Staff and Website
+      summary: ดูเนื้อหาเว็บไซต์
+      operationId: listAdminContent
+      description: ''
+      x-required-role: platform_admin
+      x-status: Proposed
+      parameters:
+      - $ref: '#/components/parameters/page2'
+      - $ref: '#/components/parameters/limit2'
+      responses:
+        '200':
+          $ref: '#/components/responses/listAdminContentResponse200'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '422':
+          $ref: '#/components/responses/HTTP422'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '500':
+          $ref: '#/components/responses/HTTP500'
+        '502':
+          $ref: '#/components/responses/HTTP502'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+  /api/v1/admin/content/{content_key}:
+    put:
+      tags:
+      - 13 Admin - Staff and Website
+      summary: แก้ไขเนื้อหาเว็บไซต์
+      operationId: updateAdminContent
+      description: Manage supported public content slots; sanitize content; no executable scripts.
+      x-required-role: platform_admin
+      x-status: Proposed
+      parameters:
+      - $ref: '#/components/parameters/content_key'
+      - $ref: '#/components/parameters/If_Match2'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminContent'
+      responses:
+        '200':
+          $ref: '#/components/responses/updateAdminContentResponse200'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '422':
+          $ref: '#/components/responses/HTTP422'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '500':
+          $ref: '#/components/responses/HTTP500'
+        '502':
+          $ref: '#/components/responses/HTTP502'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    lineSignature:
+      type: apiKey
+      in: header
+      name: X-Line-Signature
+  schemas:
+    Error:
+      type: object
+      additionalProperties: false
+      properties:
+        success:
+          type: boolean
+          enum:
+          - false
+        error:
+          type: object
+          additionalProperties: false
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+            details:
+              nullable: true
+          required:
+          - code
+          - message
+          - details
+      required:
+      - success
+      - error
+    PageMeta:
+      type: object
+      additionalProperties: false
+      properties:
+        page:
+          type: integer
+          minimum: 1
+        limit:
+          type: integer
+          minimum: 1
+        total:
+          type: integer
+          minimum: 0
+      required:
+      - page
+      - limit
+      - total
+    Company:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        timezone:
+          type: string
+      required:
+      - id
+      - name
+      - timezone
+    Member:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        role:
+          type: string
+          enum:
+          - admin
+          - operator
+          - approver
+          - viewer
+        active:
+          type: boolean
+      required:
+      - id
+      - role
+      - active
+    MemberUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        role:
+          type: string
+          enum:
+          - admin
+          - operator
+          - approver
+          - viewer
+        active:
+          type: boolean
+      required:
+      - role
+      - active
+    AgentInput:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        instructions:
+          type: string
+          minLength: 1
+          maxLength: 20000
+        model_connection_id:
+          type: string
+          format: uuid
+        model:
+          type: string
+          minLength: 1
+          maxLength: 200
+        tool_ids:
+          type: array
+          items:
+            type: string
+          uniqueItems: true
+        connection_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+          uniqueItems: true
+      required:
+      - name
+      - instructions
+      - model_connection_id
+      - model
+      - tool_ids
+      - connection_ids
+    Agent:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        instructions:
+          type: string
+          minLength: 1
+          maxLength: 20000
+        model_connection_id:
+          type: string
+          format: uuid
+        model:
+          type: string
+          minLength: 1
+          maxLength: 200
+        tool_ids:
+          type: array
+          items:
+            type: string
+          uniqueItems: true
+        connection_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+          uniqueItems: true
+        id:
+          type: string
+          format: uuid
+        active:
+          type: boolean
+        version:
+          type: integer
+          minimum: 1
+      required:
+      - name
+      - instructions
+      - model_connection_id
+      - model
+      - tool_ids
+      - connection_ids
+      - id
+      - active
+      - version
+    Activation:
+      type: object
+      additionalProperties: false
+      properties:
+        active:
+          type: boolean
+      required:
+      - active
+    Tool:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        description:
+          type: string
+        provider:
+          type: string
+        action_type:
+          type: string
+          enum:
+          - read
+          - write
+          - internal
+        approval_required:
+          type: boolean
+      required:
+      - id
+      - description
+      - provider
+      - action_type
+      - approval_required
+    ConnectionInput:
+      type: object
+      additionalProperties: false
+      properties:
+        provider:
+          type: string
+          enum:
+          - gemini
+          - openai
+          - anthropic
+          - deepseek
+          - qwen
+          - odoo
+          - line
+        label:
+          type: string
+          minLength: 1
+          maxLength: 200
+        api_key:
+          type: string
+          writeOnly: true
+        base_url:
+          type: string
+          format: uri
+        database:
+          type: string
+        channel_secret:
+          type: string
+          writeOnly: true
+        channel_access_token:
+          type: string
+          writeOnly: true
+      required:
+      - provider
+      - label
+    Connection:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        provider:
+          type: string
+        label:
+          type: string
+          minLength: 1
+          maxLength: 200
+        status:
+          type: string
+          enum:
+          - pending
+          - connected
+          - invalid
+          - revoked
+        capabilities:
+          type: array
+          items:
+            type: string
+      required:
+      - id
+      - provider
+      - label
+      - status
+      - capabilities
+    OAuthStart:
+      type: object
+      additionalProperties: false
+      properties:
+        provider:
+          type: string
+          enum:
+          - google
+          - microsoft
+        label:
+          type: string
+          minLength: 1
+          maxLength: 200
+      required:
+      - provider
+      - label
+    OAuthURL:
+      type: object
+      additionalProperties: false
+      properties:
+        authorization_url:
+          type: string
+          format: uri
+      required:
+      - authorization_url
+    LineBinding:
+      type: object
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+          minLength: 6
+          maxLength: 128
+      required:
+      - code
+    BindingCode:
+      type: object
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+      required:
+      - code
+      - expires_at
+    Schedule:
+      type: object
+      additionalProperties: false
+      properties:
+        kind:
+          type: string
+          enum:
+          - immediate
+          - once
+          - recurring
+        run_at:
+          type: string
+          format: date-time
+        cron:
+          type: string
+        timezone:
+          type: string
+      required:
+      - kind
+      - timezone
+    TaskInput:
+      type: object
+      additionalProperties: false
+      properties:
+        agent_id:
+          type: string
+          format: uuid
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        instruction_ref:
+          type: string
+          description: Opaque authorized reference to durable instructions in customer-controlled storage; validate
+            ownership and availability; never a raw instruction or arbitrary URL.
+        schedule:
+          $ref: '#/components/schemas/Schedule'
+      required:
+      - agent_id
+      - title
+      - instruction_ref
+      - schedule
+    Task:
+      type: object
+      additionalProperties: false
+      properties:
+        agent_id:
+          type: string
+          format: uuid
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        instruction_ref:
+          type: string
+          description: Opaque authorized reference to durable instructions in customer-controlled storage; validate
+            ownership and availability; never a raw instruction or arbitrary URL.
+        schedule:
+          $ref: '#/components/schemas/Schedule'
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+          - pending_confirmation
+          - active
+          - paused
+          - cancelled
+        next_run_at:
+          type: string
+          format: date-time
+          nullable: true
+        version:
+          type: integer
+          minimum: 1
+      required:
+      - agent_id
+      - title
+      - instruction_ref
+      - schedule
+      - id
+      - status
+      - version
+    TaskTransition:
+      type: object
+      additionalProperties: false
+      properties:
+        action:
+          type: string
+          enum:
+          - confirm
+          - pause
+          - resume
+          - cancel
+        version:
+          type: integer
+          minimum: 1
+      required:
+      - action
+      - version
+    MessageInput:
+      type: object
+      additionalProperties: false
+      properties:
+        text:
+          type: string
+          minLength: 1
+          maxLength: 20000
+        session_id:
+          type: string
+          format: uuid
+      required:
+      - text
+    Execution:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        agent_id:
+          type: string
+          format: uuid
+        task_id:
+          type: string
+          format: uuid
+          nullable: true
+        session_id:
+          type: string
+          format: uuid
+          nullable: true
+        status:
+          type: string
+          enum:
+          - queued
+          - running
+          - waiting_for_information
+          - waiting_for_approval
+          - verifying
+          - completed
+          - failed
+          - cancelled
+          - needs_reconciliation
+        created_at:
+          type: string
+          format: date-time
+        result_ref:
+          type: string
+          nullable: true
+        error_code:
+          type: string
+          nullable: true
+      required:
+      - id
+      - agent_id
+      - status
+      - created_at
+    Approval:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        execution_id:
+          type: string
+          format: uuid
+        action_type:
+          type: string
+        proposal_ref:
+          type: string
+          description: Authorized immutable proposal reference in customer-controlled storage, bound to action_digest;
+            no raw business payload.
+        action_digest:
+          type: string
+        status:
+          type: string
+          enum:
+          - pending
+          - approved
+          - rejected
+          - expired
+          - consumed
+        expires_at:
+          type: string
+          format: date-time
+        version:
+          type: integer
+          minimum: 1
+      required:
+      - id
+      - execution_id
+      - action_type
+      - proposal_ref
+      - action_digest
+      - status
+      - expires_at
+      - version
+    ApprovalDecision:
+      type: object
+      additionalProperties: false
+      properties:
+        decision:
+          type: string
+          enum:
+          - approve
+          - reject
+        action_digest:
+          type: string
+        version:
+          type: integer
+          minimum: 1
+      required:
+      - decision
+      - action_digest
+      - version
+    Session:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        expires_at:
+          type: string
+          format: date-time
+        messages:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              role:
+                type: string
+                enum:
+                - user
+                - assistant
+              text:
+                type: string
+            required:
+            - role
+            - text
+      required:
+      - id
+      - expires_at
+      - messages
+    AuditEvent:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        actor_id:
+          type: string
+        action:
+          type: string
+        target_id:
+          type: string
+        outcome:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+      required:
+      - id
+      - actor_id
+      - action
+      - target_id
+      - outcome
+      - timestamp
+    Entitlement:
+      type: object
+      additionalProperties: false
+      properties:
+        feature_code:
+          type: string
+        enabled:
+          type: boolean
+        limit:
+          type: integer
+          minimum: 0
+          nullable: true
+      required:
+      - feature_code
+      - enabled
+      - limit
+    PackageInput:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        price_minor:
+          type: integer
+          minimum: 0
+        currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+        billing_interval:
+          type: string
+          enum:
+          - month
+        published:
+          type: boolean
+        entitlements:
+          type: array
+          items:
+            $ref: '#/components/schemas/Entitlement'
+      required:
+      - name
+      - description
+      - price_minor
+      - currency
+      - billing_interval
+      - published
+      - entitlements
+    Package:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        version:
+          type: integer
+          minimum: 0
+        name:
+          type: string
+        description:
+          type: string
+        price_minor:
+          type: integer
+          minimum: 0
+        currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+        billing_interval:
+          type: string
+          enum:
+          - month
+        published:
+          type: boolean
+        entitlements:
+          type: array
+          items:
+            $ref: '#/components/schemas/Entitlement'
+      required:
+      - id
+      - version
+      - name
+      - description
+      - price_minor
+      - currency
+      - billing_interval
+      - published
+      - entitlements
+    Subscription:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        package_id:
+          type: string
+          format: uuid
+        package_version:
+          type: integer
+          minimum: 0
+        status:
+          type: string
+          enum:
+          - pending_payment
+          - active
+          - expired
+          - suspended
+          - cancelled
+        paid_until:
+          type: string
+          format: date-time
+          nullable: true
+        entitlements:
+          type: array
+          items:
+            $ref: '#/components/schemas/Entitlement'
+      required:
+      - id
+      - package_id
+      - package_version
+      - status
+      - paid_until
+      - entitlements
+    CheckoutInput:
+      type: object
+      additionalProperties: false
+      properties:
+        package_id:
+          type: string
+          format: uuid
+        package_version:
+          type: integer
+          minimum: 0
+      required:
+      - package_id
+      - package_version
+    Payment:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+          - pending
+          - verified
+          - failed
+          - refunded
+        amount_minor:
+          type: integer
+          minimum: 0
+        currency:
+          type: string
+        checkout_url:
+          type: string
+          format: uri
+          nullable: true
+      required:
+      - id
+      - status
+      - amount_minor
+      - currency
+      - checkout_url
+    PaymentVerification:
+      type: object
+      additionalProperties: false
+      properties:
+        evidence_reference:
+          type: string
+        reason:
+          type: string
+      required:
+      - evidence_reference
+      - reason
+    AdminCompanyUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        suspended:
+          type: boolean
+        reason:
+          type: string
+      required:
+      - suspended
+      - reason
+    AdminSettings:
+      type: object
+      additionalProperties: false
+      properties:
+        session_ttl_seconds:
+          type: integer
+          minimum: 0
+        operational_log_retention_days:
+          type: integer
+          minimum: 0
+        audit_retention_days:
+          type: integer
+          minimum: 0
+        payment_retention_days:
+          type: integer
+          minimum: 0
+        execution_metadata_retention_days:
+          type: integer
+          minimum: 0
+      required:
+      - session_ttl_seconds
+      - operational_log_retention_days
+      - audit_retention_days
+      - payment_retention_days
+      - execution_metadata_retention_days
+    CleanupRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        category:
+          type: string
+          enum:
+          - temporary_context
+          - operational_logs
+          - expired_audit
+        before:
+          type: string
+          format: date-time
+        reason:
+          type: string
+      required:
+      - category
+      - before
+      - reason
+    CleanupJob:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+          - queued
+          - running
+          - completed
+          - failed
+        deleted_count:
+          type: integer
+          minimum: 0
+      required:
+      - id
+      - status
+      - deleted_count
+    AdminCompany:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        suspended:
+          type: boolean
+      required:
+      - id
+      - name
+      - suspended
+    AdminOverview:
+      type: object
+      additionalProperties: false
+      properties:
+        company_count:
+          type: integer
+          minimum: 0
+        active_subscription_count:
+          type: integer
+          minimum: 0
+        pending_payment_count:
+          type: integer
+          minimum: 0
+        failed_execution_count:
+          type: integer
+          minimum: 0
+      required:
+      - company_count
+      - active_subscription_count
+      - pending_payment_count
+      - failed_execution_count
+    AdminCatalogItem:
+      type: object
+      additionalProperties: false
+      properties:
+        feature_code:
+          type: string
+        label:
+          type: string
+        enabled:
+          type: boolean
+      required:
+      - feature_code
+      - label
+      - enabled
+    AdminMemberUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        active:
+          type: boolean
+        role:
+          type: string
+          enum:
+          - admin
+          - operator
+          - approver
+          - viewer
+        reason:
+          type: string
+      required:
+      - active
+      - role
+      - reason
+    AdminStaff:
+      type: object
+      additionalProperties: false
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        active:
+          type: boolean
+        permissions:
+          type: array
+          items:
+            type: string
+      required:
+      - user_id
+      - active
+      - permissions
+    AdminContent:
+      type: object
+      additionalProperties: false
+      properties:
+        key:
+          type: string
+        title:
+          type: string
+        body:
+          type: string
+        published:
+          type: boolean
+      required:
+      - key
+      - title
+      - body
+      - published
+  responses:
+    getCompanyResponse200:
+      description: Success
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            properties:
+              success:
+                type: boolean
+                enum:
+                - true
+              data:
+                $ref: '#/components/schemas/Company'
+              message:
+                type: string
+            required:
+            - success
+            - data
+    HTTP400:
+      description: Invalid request
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    HTTP401:
+      description: Unauthenticated or invalid signature
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    HTTP403:
+      description: Forbidden
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    HTTP404:
+      description: Not found or inaccessible
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    HTTP409:
+      description: Conflict or stale state
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    HTTP422:
+      description: Validation error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    HTTP429:
+      description: Rate limited
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    HTTP500:
+      description: Internal error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    HTTP502:
+      description: Provider error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    HTTP503:
+      description: Unavailable
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    HTTP504:
+      description: Timeout
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    listMembersResponse200:
+      description: Success
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            properties:
+              success:
+                type: boolean
+                enum:
+                - true
+              data:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Member'
+              meta:
+                $ref: '#/components/schemas/PageMeta'
+            required:
+            - success
+            - data
+            - meta
+    updateMemberResponse200:
+      description: Success
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            properties:
+              success:
+                type: boolean
+                enum:
+                - true
+              data:
+                $ref: '#/components/schemas/Member'
+              message:
+                type: string
+            required:
+            - success
+            - data
+    listAgentsResponse200:
+      description: Success
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            properties:
+              success:
+                type: boolean
+                enum:
+                - true
+              data:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Agent'
+              meta:
+                $ref: '#/components/schemas/PageMeta'
+            required:
+            - success
+            - data
+            - meta
+    createAgentResponse201:
+      description: Success
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            properties:
+              success:
+                type: boolean
+                enum:
+                - true
+              data:
+                $ref: '#/components/schemas/Agent'
+              message:
+                type: string
+            required:
+            - success
+            - data
+    listToolsResponse200:
+      description: Success
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            properties:
+              success:
+                type: boolean
+                enum:
+                - true
+              data:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Tool'
+              meta:
+                $ref: '#/components/schemas/PageMeta'
+            required:
+            - success
+            - data
+            - meta
+    listConnectionsResponse200:
+      description: Success
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            properties:
+              success:
+                type: boolean
+                enum:
+                - true
+              data:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Connection'
+              meta:
+                $ref: '#/components/schemas/PageMeta'
+            required:
+            - success
+            - data
+            - meta
+    createConnectionResponse201:
+      description: Success
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            properties:
+              success:
+                type: boolean
+                enum:
+                - true
+              data:
+                $ref: '#/components/schemas/Connection'
+              message:
+                type: string
+            required:
+            - success
+            - data
+    revokeConnectionResponse204:
+      description: Success
+    startOAuthResponse200:
+      description: Success
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            properties:
+              success:
+                type: boolean
+                enum:
+                - true
+              data:
+                $ref: '#/components/schemas/OAuthURL'
+              message:
+                type: string
+            required:
+            - success
+            - data
+    oauthCallbackResponse303:
+      description: Success
+      headers:
+        Location:
+          schema:
+            type: string
+    createLineBindingCodeResponse201:
+      description: Success
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            properties:
+              success:
+                type: boolean
+                enum:
+                - true
+              data:
+                $ref: '#/components/schemas/BindingCode'
+              message:
+                type: string
+            required:
+            - success
+            - data
+    submitMessageResponse202:
+      description: Accepted
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            properties:
+              success:
+                type: boolean
+                enum:
+                - true
+              data:
+                $ref: '#/components/schemas/Execution'
+              message:
+                type: string
+            required:
+            - success
+            - data
+    getSessionResponse200:
+      description: Success
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            properties:
+              success:
+                type: boolean
+                enum:
+                - true
+              data:
+                $ref: '#/components/schemas/Session'
+              message:
+                type: string
+            required:
+            - success
+            - data
+    listTasksResponse200:
+      description: Success
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            properties:
+              success:
+                type: boolean
+                enum:
+                - true
+              data:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Task'
+              meta:
+                $ref: '#/components/schemas/PageMeta'
+            required:
+            - success
+            - data
+            - meta
+    createTaskResponse201:
+      description: Success
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            properties:
+              success:
+                type: boolean
+                enum:
+                - true
+              data:
+                $ref: '#/components/schemas/Task'
+              message:
+                type: string
+            required:
+            - success
+            - data
+    listExecutionsResponse200:
+      description: Success
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            properties:
+              success:
+                type: boolean
+                enum:
+                - true
+              data:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Execution'
+              meta:
+                $ref: '#/components/schemas/PageMeta'
+            required:
+            - success
+            - data
+            - meta
+    getExecutionResponse200:
+      description: Success
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            properties:
+              success:
+                type: boolean
+                enum:
+                - true
+              data:
+                $ref: '#/components/schemas/Execution'
+              message:
+                type: string
+            required:
+            - success
+            - data
+    listApprovalsResponse200:
+      description: Success
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            properties:
+              success:
+                type: boolean
+                enum:
+                - true
+              data:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Approval'
+              meta:
+                $ref: '#/components/schemas/PageMeta'
+            required:
+            - success
+            - data
+            - meta
+    getApprovalResponse200:
+      description: Success
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            properties:
+              success:
+                type: boolean
+                enum:
+                - true
+              data:
+                $ref: '#/components/schemas/Approval'
+              message:
+                type: string
+            required:
+            - success
+            - data
+    listAuditEventsResponse200:
+      description: Success
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            properties:
+              success:
+                type: boolean
+                enum:
+                - true
+              data:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AuditEvent'
+              meta:
+                $ref: '#/components/schemas/PageMeta'
+            required:
+            - success
+            - data
+            - meta
+    listPublishedPackagesResponse200:
+      description: Success
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              success:
+                type: boolean
+                enum:
+                - true
+              data:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Package'
+              message:
+                type: string
+              meta:
+                $ref: '#/components/schemas/PageMeta'
+            required:
+            - success
+            - data
+            - meta
+    getSubscriptionResponse200:
+      description: Success
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              success:
+                type: boolean
+                enum:
+                - true
+              data:
+                $ref: '#/components/schemas/Subscription'
+              message:
+                type: string
+            required:
+            - success
+            - data
+      headers:
+        ETag:
+          schema:
+            type: string
+          description: Resource version where applicable
+    createCheckoutResponse201:
+      description: Success
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              success:
+                type: boolean
+                enum:
+                - true
+              data:
+                $ref: '#/components/schemas/Payment'
+              message:
+                type: string
+            required:
+            - success
+            - data
+    listPaymentsResponse200:
+      description: Success
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              success:
+                type: boolean
+                enum:
+                - true
+              data:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Payment'
+              message:
+                type: string
+              meta:
+                $ref: '#/components/schemas/PageMeta'
+            required:
+            - success
+            - data
+            - meta
+    getPaymentResponse200:
+      description: Success
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              success:
+                type: boolean
+                enum:
+                - true
+              data:
+                $ref: '#/components/schemas/Payment'
+              message:
+                type: string
+            required:
+            - success
+            - data
+      headers:
+        ETag:
+          schema:
+            type: string
+          description: Resource version where applicable
+    getAdminOverviewResponse200:
+      description: Success
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              success:
+                type: boolean
+                enum:
+                - true
+              data:
+                $ref: '#/components/schemas/AdminOverview'
+              message:
+                type: string
+            required:
+            - success
+            - data
+      headers:
+        ETag:
+          schema:
+            type: string
+          description: Resource version where applicable
+    createPackageResponse201:
+      description: Success
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              success:
+                type: boolean
+                enum:
+                - true
+              data:
+                $ref: '#/components/schemas/Package'
+              message:
+                type: string
+            required:
+            - success
+            - data
+    getAdminPackageResponse200:
+      description: Success
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              success:
+                type: boolean
+                enum:
+                - true
+              data:
+                $ref: '#/components/schemas/Package'
+              message:
+                type: string
+            required:
+            - success
+            - data
+      headers:
+        ETag:
+          schema:
+            type: string
+          description: Resource version where applicable
+    listAdminCompaniesResponse200:
+      description: Success
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              success:
+                type: boolean
+                enum:
+                - true
+              data:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AdminCompany'
+              message:
+                type: string
+              meta:
+                $ref: '#/components/schemas/PageMeta'
+            required:
+            - success
+            - data
+            - meta
+    getAdminCompanyResponse200:
+      description: Success
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              success:
+                type: boolean
+                enum:
+                - true
+              data:
+                $ref: '#/components/schemas/AdminCompany'
+              message:
+                type: string
+            required:
+            - success
+            - data
+      headers:
+        ETag:
+          schema:
+            type: string
+          description: Resource version where applicable
+    getAdminSettingsResponse200:
+      description: Success
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              success:
+                type: boolean
+                enum:
+                - true
+              data:
+                $ref: '#/components/schemas/AdminSettings'
+              message:
+                type: string
+            required:
+            - success
+            - data
+      headers:
+        ETag:
+          schema:
+            type: string
+          description: Resource version where applicable
+    createLogCleanupResponse202:
+      description: Success
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              success:
+                type: boolean
+                enum:
+                - true
+              data:
+                $ref: '#/components/schemas/CleanupJob'
+              message:
+                type: string
+            required:
+            - success
+            - data
+    getLogCleanupResponse200:
+      description: Success
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              success:
+                type: boolean
+                enum:
+                - true
+              data:
+                $ref: '#/components/schemas/CleanupJob'
+              message:
+                type: string
+            required:
+            - success
+            - data
+      headers:
+        ETag:
+          schema:
+            type: string
+          description: Resource version where applicable
+    listAdminCatalogResponse200:
+      description: Success
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              success:
+                type: boolean
+                enum:
+                - true
+              data:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AdminCatalogItem'
+              message:
+                type: string
+              meta:
+                $ref: '#/components/schemas/PageMeta'
+            required:
+            - success
+            - data
+            - meta
+    updateAdminCatalogResponse200:
+      description: Success
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              success:
+                type: boolean
+                enum:
+                - true
+              data:
+                $ref: '#/components/schemas/AdminCatalogItem'
+              message:
+                type: string
+            required:
+            - success
+            - data
+      headers:
+        ETag:
+          schema:
+            type: string
+          description: Resource version where applicable
+    listAdminCompanyMembersResponse200:
+      description: Success
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              success:
+                type: boolean
+                enum:
+                - true
+              data:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Member'
+              message:
+                type: string
+              meta:
+                $ref: '#/components/schemas/PageMeta'
+            required:
+            - success
+            - data
+            - meta
+    updateAdminCompanyMemberResponse200:
+      description: Success
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              success:
+                type: boolean
+                enum:
+                - true
+              data:
+                $ref: '#/components/schemas/Member'
+              message:
+                type: string
+            required:
+            - success
+            - data
+      headers:
+        ETag:
+          schema:
+            type: string
+          description: Resource version where applicable
+    listAdminStaffResponse200:
+      description: Success
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              success:
+                type: boolean
+                enum:
+                - true
+              data:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AdminStaff'
+              message:
+                type: string
+              meta:
+                $ref: '#/components/schemas/PageMeta'
+            required:
+            - success
+            - data
+            - meta
+    setAdminStaffResponse200:
+      description: Success
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              success:
+                type: boolean
+                enum:
+                - true
+              data:
+                $ref: '#/components/schemas/AdminStaff'
+              message:
+                type: string
+            required:
+            - success
+            - data
+      headers:
+        ETag:
+          schema:
+            type: string
+          description: Resource version where applicable
+    listAdminContentResponse200:
+      description: Success
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              success:
+                type: boolean
+                enum:
+                - true
+              data:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AdminContent'
+              message:
+                type: string
+              meta:
+                $ref: '#/components/schemas/PageMeta'
+            required:
+            - success
+            - data
+            - meta
+    updateAdminContentResponse200:
+      description: Success
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              success:
+                type: boolean
+                enum:
+                - true
+              data:
+                $ref: '#/components/schemas/AdminContent'
+              message:
+                type: string
+            required:
+            - success
+            - data
+      headers:
+        ETag:
+          schema:
+            type: string
+          description: Resource version where applicable
+    listPlatformAuditResponse200:
+      description: Success
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              success:
+                type: boolean
+                enum:
+                - true
+              data:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AuditEvent'
+              message:
+                type: string
+              meta:
+                $ref: '#/components/schemas/PageMeta'
+            required:
+            - success
+            - data
+            - meta
+  parameters:
+    page:
+      name: page
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 1000000
+        default: 1
+    limit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    member_id:
+      name: member_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    Idempotency_Key:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 128
+    agent_id:
+      name: agent_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    If_Match:
+      name: If-Match
+      in: header
+      required: true
+      schema:
+        type: string
+    connection_id:
+      name: connection_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    provider:
+      name: provider
+      in: path
+      required: true
+      schema:
+        type: string
+        enum:
+        - google
+        - microsoft
+    code:
+      name: code
+      in: query
+      required: false
+      schema:
+        type: string
+    state:
+      name: state
+      in: query
+      required: true
+      schema:
+        type: string
+    error:
+      name: error
+      in: query
+      required: false
+      schema:
+        type: string
+    session_id:
+      name: session_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    task_id:
+      name: task_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    execution_id:
+      name: execution_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    approval_id:
+      name: approval_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    page2:
+      name: page
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    limit2:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        default: 20
+    Idempotency_Key2:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+    payment_id:
+      name: payment_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    package_id:
+      name: package_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    If_Match2:
+      name: If-Match
+      in: header
+      required: true
+      schema:
+        type: string
+      description: Quoted resource version; returned as ETag by resource reads.
+    company_id:
+      name: company_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    job_id:
+      name: job_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    feature_code:
+      name: feature_code
+      in: path
+      required: true
+      schema:
+        type: string
+    user_id:
+      name: user_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    content_key:
+      name: content_key
+      in: path
+      required: true
+      schema:
+        type: string
+security:
+- bearerAuth: []
+x-architecture-standard:
+  source: cleanstructure-go.md
+  handler: HTTP binding and response mapping; handleServiceError for service errors
+  service: Business rules, consumer-owned interfaces, ADK runtime, native tools, provider clients, cache adapters
+    and workers
+  repository: SQL, transactions, sentinel errors
+  composition-root: backend/main.go
+  frontend: Feature services/hooks and shared apiClient; public Error.message, no assumed structured ApiError
+  response-exceptions: 204 no content; OAuth redirect; accepted LINE webhook no body
+  framework-errors: Envelope not guaranteed without explicit global error handler
+x-application-error-map:
+  '400':
+  - INVALID_REQUEST
+  - INVALID_WEBHOOK_PAYLOAD
+  - INVALID_OAUTH_STATE
+  '401':
+  - UNAUTHORIZED
+  - INVALID_LINE_SIGNATURE
+  '403':
+  - AGENT_FORBIDDEN
+  - TOOL_FORBIDDEN
+  - APPROVER_FORBIDDEN
+  '404':
+  - AGENT_NOT_FOUND
+  - TASK_NOT_FOUND
+  - EXECUTION_NOT_FOUND
+  - APPROVAL_NOT_FOUND
+  - CONNECTION_NOT_FOUND
+  - SESSION_NOT_FOUND
+  '409':
+  - VERSION_CONFLICT
+  - IDEMPOTENCY_CONFLICT
+  - APPROVAL_EXPIRED
+  - APPROVAL_ALREADY_DECIDED
+  - INVALID_STATE_TRANSITION
+  - RECONCILIATION_REQUIRED
+  '422':
+  - VALIDATION_ERROR
+  - INVALID_SCHEDULE
+  - MODEL_UNSUPPORTED
+  - CONNECTION_INVALID
+  - CUSTOMER_STORAGE_REQUIRED
+  '429':
+  - RATE_LIMIT_EXCEEDED
+  - EXECUTION_LIMIT_REACHED
+  '502':
+  - PROVIDER_ERROR
+  '503':
+  - PROVIDER_UNAVAILABLE
+  '504':
+  - PROVIDER_TIMEOUT
+  '500':
+  - INTERNAL_SERVER_ERROR
+tags:
+- name: 01 Customer - Subscription
+  description: เลือกแพ็กเกจและชำระเงินก่อนใช้งาน
+- name: 02 Customer - Company and Members
+  description: บริษัทและสมาชิก
+- name: 03 Customer - Connections
+  description: เชื่อม BYOK และแอป
+- name: 04 Customer - Agents and Tools
+  description: ลูกค้าสร้าง Agent และสั่งงาน
+- name: 05 Customer - Tasks
+  description: มอบหมายงานและตั้งเวลา
+- name: 06 Customer - Executions and Sessions
+  description: ติดตามผลและบริบทชั่วคราว
+- name: 07 Customer - Approvals and Audit
+  description: อนุมัติและตรวจสอบกิจกรรม
+- name: 08 System - OAuth and LINE
+  description: การเชื่อม LINE และ OAuth
+- name: 09 Admin - Overview
+  description: ภาพรวมระบบ
+- name: 10 Admin - Packages and Catalog
+  description: แพ็กเกจและเครื่องมือแบบกำหนดค่าได้
+- name: 11 Admin - Companies and Payments
+  description: ลูกค้าและการชำระเงิน
+- name: 12 Admin - Settings and Logs
+  description: การตั้งค่าและล้าง Log
+- name: 13 Admin - Staff and Website
+  description: ผู้ดูแลและเนื้อหาเว็บไซต์
+x-usage-guide:
+  customer-flow:
+  - listPublishedPackages
+  - createCheckout
+  - getSubscription
+  - createConnection
+  - testConnection
+  - listTools
+  - createAgent
+  - setAgentActivation
+  - submitMessage
+  - getExecution
+  - decideApproval
+  admin-flow:
+  - getAdminOverview
+  - createPackage
+  - publishPackageVersion
+  - verifyPayment
+  - updateAdminCatalog
+  - updateAdminSettings
+  - createLogCleanup
+  notes: Agent may create tasks through internal native tools; no separate REST route per business scenario. Customer
+    admin is not platform admin.
+x-implementation-gates:
+  P02: Approve authentication and registration contract after repository inspection.
+  P04: Approve payment provider, callback authentication and independent verification before real billing.
+  P09-P11: Use temporary RAM/Redis for immediate inputs; durable customer-controlled instruction/proposal references
+    for scheduled or suspended work; reject durable work if unavailable.

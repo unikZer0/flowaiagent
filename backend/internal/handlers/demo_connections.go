@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -16,8 +17,12 @@ import (
 )
 
 type Connections struct {
-	Auth    *services.DemoAuth
-	Service *services.DemoConnections
+	Auth      *services.DemoAuth
+	Service   *services.DemoConnections
+	Google    *services.GoogleOAuth
+	Providers interface {
+		ConnectionProvider(context.Context, string, string) (string, error)
+	}
 }
 
 func (h Connections) Create(c echo.Context) error {
@@ -85,7 +90,15 @@ func (h Connections) Revoke(c echo.Context) error {
 	if err != nil || len(c.Param("connection_id")) != 36 {
 		return demoError(c, http.StatusBadRequest, "INVALID_REQUEST", "Provide a valid connection UUID.")
 	}
-	if err := h.Service.Revoke(ctx, company.ID, id.String()); err != nil {
+	provider, err := h.Providers.ConnectionProvider(ctx, company.ID, id.String())
+	if err != nil {
+		return connectionError(c, err)
+	}
+	if provider == "google" && h.Google != nil {
+		if err := h.Google.Revoke(ctx, company.ID, id.String()); err != nil {
+			return googleOAuthError(c, err)
+		}
+	} else if err := h.Service.Revoke(ctx, company.ID, id.String()); err != nil {
 		return connectionError(c, err)
 	}
 	return c.NoContent(http.StatusNoContent)

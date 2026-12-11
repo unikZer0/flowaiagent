@@ -88,7 +88,7 @@ func lockDemoCompany(ctx context.Context, tx pgx.Tx, company string, entitled bo
 
 func checkAgentConnection(ctx context.Context, tx pgx.Tx, company, id string, active bool) error {
 	var status string
-	err := tx.QueryRow(ctx, "SELECT status FROM demo_connections WHERE company_id = $1 AND id = $2", company, id).Scan(&status)
+	err := tx.QueryRow(ctx, "SELECT status FROM demo_connections WHERE company_id = $1 AND id = $2 AND provider = 'gemini'", company, id).Scan(&status)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrAgentConnection
 	}
@@ -96,6 +96,28 @@ func checkAgentConnection(ctx context.Context, tx pgx.Tx, company, id string, ac
 		return ErrAgentConnectionInactive
 	}
 	return err
+}
+
+func checkGoogleConnections(ctx context.Context, tx pgx.Tx, company string, ids []string) error {
+	for _, id := range ids {
+		var connected bool
+		err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM demo_connections
+WHERE company_id=$1 AND id=$2 AND provider='google' AND status='connected')`, company, id).Scan(&connected)
+		if err != nil {
+			return err
+		}
+		if !connected {
+			return ErrAgentConnection
+		}
+	}
+	return nil
+}
+
+func (r DemoAgents) HasGoogleConnection(ctx context.Context, company string) (bool, error) {
+	var available bool
+	err := r.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM demo_connections
+WHERE company_id=$1 AND provider='google' AND status='connected')`, company).Scan(&available)
+	return available, err
 }
 
 func (r DemoAgents) Create(ctx context.Context, company, key string, digest []byte, input models.AgentInput, quota int) (models.Agent, error) {
@@ -128,6 +150,9 @@ func (r DemoAgents) Create(ctx context.Context, company, key string, digest []by
 		if err := checkAgentConnection(ctx, tx, company, input.ModelConnectionID, false); err != nil {
 			return err
 		}
+		if err := checkGoogleConnections(ctx, tx, company, input.ConnectionIDs); err != nil {
+			return err
+		}
 		result, err = scanDemoAgent(tx.QueryRow(ctx, `INSERT INTO demo_agents
 (company_id, name, instructions, model_connection_id, model, tool_ids, connection_ids, request_key, request_digest)
 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING `+agentColumns,
@@ -140,6 +165,9 @@ VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING `+agentColumns,
 func (r DemoAgents) Update(ctx context.Context, company, id string, version int64, input models.AgentInput) (models.Agent, error) {
 	return r.mutate(ctx, company, id, version, true, func(tx pgx.Tx, current models.Agent) (models.Agent, error) {
 		if err := checkAgentConnection(ctx, tx, company, input.ModelConnectionID, current.Active); err != nil {
+			return models.Agent{}, err
+		}
+		if err := checkGoogleConnections(ctx, tx, company, input.ConnectionIDs); err != nil {
 			return models.Agent{}, err
 		}
 		return scanDemoAgent(tx.QueryRow(ctx, `UPDATE demo_agents
@@ -156,6 +184,9 @@ func (r DemoAgents) Activate(ctx context.Context, company, id string, version in
 				return models.Agent{}, ErrAgentConnectionInactive
 			}
 			if err := checkAgentConnection(ctx, tx, company, current.ModelConnectionID, true); err != nil {
+				return models.Agent{}, err
+			}
+			if err := checkGoogleConnections(ctx, tx, company, current.ConnectionIDs); err != nil {
 				return models.Agent{}, err
 			}
 		}

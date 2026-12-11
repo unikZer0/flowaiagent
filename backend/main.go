@@ -55,7 +55,7 @@ func run() error {
 
 	app := echo.New()
 	app.HideBanner = true
-	if err := configureDemoAuth(ctx, app, db); err != nil {
+	if err := configureDemoAuth(ctx, app, db, cache); err != nil {
 		return err
 	}
 	app.GET("/healthz", handlers.Readiness(db.Ping, func(ctx context.Context) error {
@@ -84,7 +84,7 @@ func run() error {
 	}
 }
 
-func configureDemoAuth(ctx context.Context, app *echo.Echo, db *pgxpool.Pool) error {
+func configureDemoAuth(ctx context.Context, app *echo.Echo, db *pgxpool.Pool, cache *redis.Client) error {
 	if os.Getenv("DEMO_MODE") != "true" {
 		return nil
 	}
@@ -142,7 +142,7 @@ func configureDemoAuth(ctx context.Context, app *echo.Echo, db *pgxpool.Pool) er
 	connections := repositories.DemoConnections{DB: db}
 	model := strings.TrimSpace(os.Getenv("GEMINI_MODEL"))
 	connectionService, err := services.NewDemoConnections(connections, credentialKey, model)
-	clear(credentialKey)
+	defer clear(credentialKey)
 	if err != nil {
 		return err
 	}
@@ -157,17 +157,34 @@ func configureDemoAuth(ctx context.Context, app *echo.Echo, db *pgxpool.Pool) er
 	if err := agents.Migrate(provisionCtx); err != nil {
 		return errors.New("could not migrate demo agents in PostgreSQL")
 	}
-	agentHandler := handlers.Agents{Auth: auth, Service: services.NewDemoAgents(agents, model, agentQuota)}
-	connectionHandler := handlers.Connections{Auth: auth, Service: connectionService}
+	var google *services.GoogleOAuth
+	if os.Getenv("GOOGLE_DRIVE_DEMO_ALLOW_READONLY") == "true" {
+		google, err = services.NewGoogleOAuth(auth, connections, cache, credentialKey, services.GoogleConfig{
+			ClientID: os.Getenv("GOOGLE_OAUTH_CLIENT_ID"), ClientSecret: os.Getenv("GOOGLE_OAUTH_CLIENT_SECRET"),
+			RedirectURI: os.Getenv("GOOGLE_OAUTH_REDIRECT_URI"), FrontendOrigin: os.Getenv("FRONTEND_BASE_URL"),
+			InputFolderID: os.Getenv("GOOGLE_DRIVE_INPUT_FOLDER_ID"), OutputFolderID: os.Getenv("GOOGLE_DRIVE_OUTPUT_FOLDER_ID"),
+		})
+		if err != nil {
+			return err
+		}
+	}
+	connectionHandler := handlers.Connections{Auth: auth, Service: connectionService, Google: google, Providers: connections}
+	agentHandler := handlers.Agents{Auth: auth, Service: services.NewDemoAgents(agents, model, agentQuota, google != nil)}
+	oauthHandler := handlers.GoogleOAuth{Service: google}
+
+	app.POST("/api/v1/connections/oauth/start", oauthHandler.Start)
+	app.GET("/api/v1/connections/oauth/:provider/callback", oauthHandler.Callback)
 	app.GET("/api/v1/connections", connectionHandler.List)
 	app.POST("/api/v1/connections", connectionHandler.Create)
 	app.POST("/api/v1/connections/:connection_id/test", connectionHandler.Test)
 	app.DELETE("/api/v1/connections/:connection_id", connectionHandler.Revoke)
+
 	app.GET("/api/v1/agents", agentHandler.List)
 	app.POST("/api/v1/agents", agentHandler.Create)
 	app.GET("/api/v1/agents/:agent_id", agentHandler.Get)
 	app.PUT("/api/v1/agents/:agent_id", agentHandler.Update)
 	app.PATCH("/api/v1/agents/:agent_id/activation", agentHandler.Activate)
+
 	app.GET("/api/v1/tools", agentHandler.ListTools)
 	return nil
 }

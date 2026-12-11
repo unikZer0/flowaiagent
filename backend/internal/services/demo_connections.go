@@ -143,9 +143,17 @@ func (s *DemoConnections) Revoke(ctx context.Context, company, id string) error 
 }
 
 func connectionMetadata(entry repositories.DemoConnection) Connection {
+	provider := entry.Provider
+	if provider == "" {
+		provider = "gemini"
+	}
 	capabilities := []string{}
 	if entry.Status == "connected" {
-		capabilities = append(capabilities, "model")
+		if provider == "google" {
+			capabilities = append(capabilities, "drive.search", "drive.read", "docs.create", "docs.prepare_update")
+		} else {
+			capabilities = append(capabilities, "model")
+		}
 	}
-	return Connection{entry.ID, "gemini", entry.Label, entry.Status, capabilities}
+	return Connection{entry.ID, provider, entry.Label, entry.Status, capabilities}
 }

@@ -64,22 +64,31 @@ func (s *DemoAuth) RecoveryCompany(ctx context.Context, bearer string) (reposito
 }
 
 func (s *DemoAuth) company(ctx context.Context, bearer string, requireEntitlement bool) (repositories.DemoCompany, error) {
+	member, err := s.sessionMember(ctx, bearer, requireEntitlement)
+	return member.Company, err
+}
+
+func (s *DemoAuth) sessionMember(ctx context.Context, bearer string, requireEntitlement bool) (repositories.DemoMember, error) {
 	var claims jwt.RegisteredClaims
 	_, err := jwt.ParseWithClaims(bearer, &claims, func(*jwt.Token) (any, error) { return s.key, nil },
 		jwt.WithValidMethods([]string{"HS256"}), jwt.WithIssuer(demoIssuer), jwt.WithExpirationRequired())
 	if err != nil || claims.Subject == "" {
-		return repositories.DemoCompany{}, ErrDemoUnauthorized
+		return repositories.DemoMember{}, ErrDemoUnauthorized
 	}
-	member, err := s.store.ByID(ctx, claims.Subject)
+	return s.activeMember(ctx, claims.Subject, requireEntitlement)
+}
+
+func (s *DemoAuth) activeMember(ctx context.Context, id string, requireEntitlement bool) (repositories.DemoMember, error) {
+	member, err := s.store.ByID(ctx, id)
 	switch {
 	case errors.Is(err, repositories.ErrDemoMemberNotFound):
-		return repositories.DemoCompany{}, ErrDemoUnauthorized
+		return repositories.DemoMember{}, ErrDemoUnauthorized
 	case err != nil:
-		return repositories.DemoCompany{}, err
+		return repositories.DemoMember{}, err
 	case !member.Active:
-		return repositories.DemoCompany{}, ErrDemoUnauthorized
+		return repositories.DemoMember{}, ErrDemoUnauthorized
 	case requireEntitlement && !member.Entitled:
-		return repositories.DemoCompany{}, ErrDemoForbidden
+		return repositories.DemoMember{}, ErrDemoForbidden
 	}
-	return member.Company, nil
+	return member, nil
 }

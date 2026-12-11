@@ -39,14 +39,21 @@ func (h Agents) List(c echo.Context) error {
 }
 
 func (h Agents) ListTools(c echo.Context) error {
-	if _, err := h.Auth.RecoveryCompany(c.Request().Context(), demoBearer(c)); err != nil {
+	ctx := c.Request().Context()
+	company, err := h.Auth.RecoveryCompany(ctx, demoBearer(c))
+	if err != nil {
 		return agentError(c, err)
 	}
 	page, limit, ok := agentPage(c)
 	if !ok {
 		return demoError(c, http.StatusBadRequest, "INVALID_REQUEST", "Invalid pagination parameters.")
 	}
-	return writeAgentPage(c, []any{}, page, limit, 0)
+	tools, err := h.Service.Tools(ctx, company.ID)
+	if err != nil {
+		return agentError(c, err)
+	}
+	start := min((page-1)*limit, len(tools))
+	return writeAgentPage(c, tools[start:min(start+limit, len(tools))], page, limit, len(tools))
 }
 
 func (h Agents) Get(c echo.Context) error {

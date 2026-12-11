@@ -70,13 +70,23 @@ func TestDemoAgentsPostgres(t *testing.T) {
 	if err := agents.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
+	googleID := uuid.NewString()
+	if err := connections.SaveGoogle(ctx, company, googleID, "Synthetic Google", []byte{2}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := connections.GoogleCredential(ctx, other, googleID, true); !errors.Is(err, ErrConnectionNotFound) {
+		t.Fatalf("cross-tenant Google credential lookup produced %v", err)
+	}
+	if available, err := agents.HasGoogleConnection(ctx, company); err != nil || !available {
+		t.Fatalf("connected Google workspace was not available: %v", err)
+	}
 	conn, err := connections.Create(ctx, company, uuid.NewString(), "Synthetic", "connection-request", []byte{1}, []byte{1})
 	if err != nil {
 		t.Fatal(err)
 	}
 	input := models.AgentInput{
 		Name: "Fixture agent", Instructions: "Summarize sample text.", ModelConnectionID: conn.ID,
-		Model: "fixture-model", ToolIDs: []string{}, ConnectionIDs: []string{},
+		Model: "fixture-model", ToolIDs: []string{"search_drive_files"}, ConnectionIDs: []string{googleID},
 	}
 	if _, err := agents.Create(ctx, other, "foreign", []byte{1}, input, 1); !errors.Is(err, ErrAgentConnection) {
 		t.Fatalf("cross-tenant connection produced %v", err)
@@ -122,7 +132,10 @@ func TestDemoAgentsPostgres(t *testing.T) {
 	if _, err := agents.Activate(ctx, company, entry.ID, active.Version, true, input.Model); !errors.Is(err, ErrAgentEntitlement) {
 		t.Fatalf("inactive entitlement produced %v", err)
 	}
-	if err := connections.Revoke(ctx, company, conn.ID); err != nil {
+	if _, err := connections.GoogleCredential(ctx, company, googleID, true); !errors.Is(err, ErrConnectionNotFound) {
+		t.Fatalf("inactive entitlement Google credential lookup produced %v", err)
+	}
+	if err := connections.Revoke(ctx, company, googleID); err != nil {
 		t.Fatal(err)
 	}
 	after, err := agents.Get(ctx, company, entry.ID)

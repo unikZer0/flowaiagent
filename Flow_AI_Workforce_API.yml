@@ -2910,6 +2910,15 @@ components:
           type: string
           minLength: 1
           maxLength: 200
+        drive_access:
+          type: string
+          enum: [folder, all_drive]
+          default: folder
+          description: Google only. Select the connection's read boundary. Both modes write new reports to the configured output folder.
+        input_folder_id:
+          type: string
+          pattern: '^[A-Za-z0-9_-]{1,256}$'
+          description: Google only. Optional override in folder mode, which otherwise uses the server default. Omit in all_drive mode.
       required:
       - provider
       - label

@@ -11,6 +11,9 @@ services:
       DEMO_MODE: ${DEMO_MODE:-false}
       APP_TIMEZONE: ${APP_TIMEZONE:-Asia/Bangkok}
       JWT_SIGNING_SECRET: ${JWT_SIGNING_SECRET:-}
+      CREDENTIAL_ENCRYPTION_KEY_B64: ${CREDENTIAL_ENCRYPTION_KEY_B64:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+      DEMO_AGENT_QUOTA: ${DEMO_AGENT_QUOTA:-3}
       DEMO_LOGIN_EMAIL: ${DEMO_LOGIN_EMAIL:-}
       DEMO_LOGIN_PASSWORD: ${DEMO_LOGIN_PASSWORD:-}
       DEMO_COMPANY_NAME: ${DEMO_COMPANY_NAME:-Flow Demo}
@@ -39,6 +42,8 @@ services:
   postgres:
     image: postgres:17-alpine
     command: ["postgres", "-p", "55432"]
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-55432}:55432"
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-flow}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}

@@ -328,13 +328,13 @@ No global `OPENAI_API_KEY`, `GEMINI_API_KEY`, `LINE_CHANNEL_SECRET` or `LINE_CHA
 
 ## 9. Demo scenarios and acceptance suite
 
-Three live scenarios, all using the same runtime and native tools. These are examples, not product-specific workflow requirements.
+All three pitch demos start in a bound LINE chat and use the same runtime and native tools. For pitch setup, the customer selects a prepared worker role and connects their AI key, Google Drive, and LINE. The pitch scripts describe goals for the agent to interpret at run time.
 
-| Scenario | Natural-language instruction | Evidence |
+| Demo | LINE instruction | Evidence and phase |
 |---|---|---|
-| A — Work now | ช่วยอ่านเอกสารโครงการในโฟลเดอร์ที่เชื่อมไว้ สรุปเรื่องที่ต้องตัดสินใจ แล้วสร้างรายงานให้ผม | Real Docs link; source references; trace of selected tools |
-| B — Work proactively | ทุกวันจันทร์ 8 โมง ช่วยสรุปเอกสารที่อัปเดตให้ผม | Confirmed schedule and next-run; demonstrate a separately confirmed accelerated test schedule; actual worker creates output |
-| C — Controlled action | ช่วยตรวจแผนงานนี้ เสนอการแก้ไขและถามผมก่อนแก้เอกสารต้นฉบับ | Exact proposed patch, approval, source revision and verified updated content |
+| 01 — AI ทำงานแทนเราได้จริง | ช่วยอ่านเอกสารโครงการที่อยู่ใน Google Drive วิเคราะห์ว่ามีเรื่องอะไรที่ผมต้องตัดสินใจ แล้วสร้างรายงานสรุปให้หน่อย | Dynamic tool calling. The agent searches and reads authorized Drive files, creates a verified Google Doc with source references, and sends its link back in LINE. PR03–PR04. |
+| 02 — AI รับผิดชอบงานประจำได้ | ทุกวันจันทร์ตอน 8 โมงเช้า ช่วยตรวจสอบเอกสารโครงการที่มีการอัปเดต แล้วสรุปเรื่องสำคัญให้ผมด้วย | Recurring work. Show the proposed Monday 08:00 schedule in the customer's timezone and confirm it in LINE. For the pitch, separately confirm a test occurrence one minute out, then watch the scheduler run and deliver a real result. PR05. |
+| 03 — AI ทำงานภายใต้การควบคุมของมนุษย์ | ช่วยตรวจสอบเอกสารแผนงานนี้ เสนอสิ่งที่ควรปรับปรุง และถามผมก่อนแก้ไขเอกสารต้นฉบับ | Human approval. Show the exact proposed edit in LINE, approve it as the authorized user, then verify the approved change in the original document. PR06. |
 
 | Test | Expected |
 |---|---|

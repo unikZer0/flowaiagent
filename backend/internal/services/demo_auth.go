@@ -56,6 +56,14 @@ func (s *DemoAuth) Login(ctx context.Context, email, password string) (string, e
 }
 
 func (s *DemoAuth) Company(ctx context.Context, bearer string) (repositories.DemoCompany, error) {
+	return s.company(ctx, bearer, true)
+}
+
+func (s *DemoAuth) RecoveryCompany(ctx context.Context, bearer string) (repositories.DemoCompany, error) {
+	return s.company(ctx, bearer, false)
+}
+
+func (s *DemoAuth) company(ctx context.Context, bearer string, requireEntitlement bool) (repositories.DemoCompany, error) {
 	var claims jwt.RegisteredClaims
 	_, err := jwt.ParseWithClaims(bearer, &claims, func(*jwt.Token) (any, error) { return s.key, nil },
 		jwt.WithValidMethods([]string{"HS256"}), jwt.WithIssuer(demoIssuer), jwt.WithExpirationRequired())
@@ -70,7 +78,7 @@ func (s *DemoAuth) Company(ctx context.Context, bearer string) (repositories.Dem
 		return repositories.DemoCompany{}, err
 	case !member.Active:
 		return repositories.DemoCompany{}, ErrDemoUnauthorized
-	case !member.Entitled:
+	case requireEntitlement && !member.Entitled:
 		return repositories.DemoCompany{}, ErrDemoForbidden
 	}
 	return member.Company, nil

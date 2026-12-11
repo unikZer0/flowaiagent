@@ -49,17 +49,21 @@ func DemoLogin(auth *services.DemoAuth) echo.HandlerFunc {
 
 func CurrentCompany(auth *services.DemoAuth) echo.HandlerFunc {
 	return func(c echo.Context) error {
-		c.Response().Header().Set("Cache-Control", "no-store")
-		scheme, token, ok := strings.Cut(c.Request().Header.Get("Authorization"), " ")
-		if !ok || !strings.EqualFold(scheme, "Bearer") || len(token) > 4096 {
-			return demoServiceError(c, services.ErrDemoUnauthorized)
-		}
-		company, err := auth.Company(c.Request().Context(), token)
+		company, err := auth.Company(c.Request().Context(), demoBearer(c))
 		if err != nil {
 			return demoServiceError(c, err)
 		}
 		return c.JSON(http.StatusOK, map[string]any{"success": true, "data": company})
 	}
+}
+
+func demoBearer(c echo.Context) string {
+	c.Response().Header().Set("Cache-Control", "no-store")
+	scheme, token, ok := strings.Cut(c.Request().Header.Get("Authorization"), " ")
+	if !ok || !strings.EqualFold(scheme, "Bearer") || len(token) > 4096 {
+		return ""
+	}
+	return token
 }
 
 func demoServiceError(c echo.Context, err error) error {

@@ -1,0 +1,151 @@
+package services
+
+import (
+	"context"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/hkdf"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"flow-ai-workforce/backend/internal/repositories"
+
+	"github.com/google/uuid"
+	"google.golang.org/genai"
+)
+
+var (
+	ErrConnectionInput       = errors.New("provide a Gemini API key and a label of 1–200 characters")
+	ErrConnectionUnavailable = errors.New("Gemini could not verify the connection")
+)
+
+type Connection struct {
+	ID           string   `json:"id"`
+	Provider     string   `json:"provider"`
+	Label        string   `json:"label"`
+	Status       string   `json:"status"`
+	Capabilities []string `json:"capabilities"`
+}
+
+type DemoConnectionStore interface {
+	Create(context.Context, string, string, string, string, []byte, []byte) (repositories.DemoConnection, error)
+	List(context.Context, string, int, int) ([]repositories.DemoConnection, int, error)
+	Credential(context.Context, string, string) ([]byte, error)
+	RecordTest(context.Context, string, string, string) (repositories.DemoConnection, error)
+	Revoke(context.Context, string, string) error
+}
+
+type DemoConnections struct {
+	store       DemoConnectionStore
+	credentials cipher.AEAD
+	requestKey  []byte
+	checkModel  func(context.Context, string) (bool, error)
+}
+
+func NewDemoConnections(store DemoConnectionStore, key []byte, model string) (*DemoConnections, error) {
+	if len(key) != 32 || strings.TrimSpace(model) == "" {
+		return nil, errors.New("connections require a 32-byte key and a Gemini model")
+	}
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return nil, err
+	}
+	sealer, err := cipher.NewGCMWithRandomNonce(block)
+	if err != nil {
+		return nil, err
+	}
+	requestKey, err := hkdf.Key(sha256.New, key, nil, "flow:connection-request-digest", 32)
+	if err != nil {
+		return nil, err
+	}
+	return &DemoConnections{store, sealer, requestKey, func(ctx context.Context, key string) (bool, error) {
+		ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		client, err := genai.NewClient(ctx, &genai.ClientConfig{Backend: genai.BackendGeminiAPI, APIKey: key})
+		if err != nil {
+			return false, ErrConnectionUnavailable
+		}
+		result, err := client.Models.Get(ctx, model, nil)
+		if err == nil && result != nil {
+			return true, nil
+		}
+		var providerError genai.APIError
+		if errors.As(err, &providerError) {
+			if providerError.Code == 401 || providerError.Code == 403 {
+				return false, nil
+			}
+			for _, detail := range providerError.Details {
+				if detail["reason"] == "API_KEY_INVALID" {
+					return false, nil
+				}
+			}
+		}
+		return false, ErrConnectionUnavailable
+	}}, nil
+}
+
+func (s *DemoConnections) Create(ctx context.Context, company, requestKey, provider, label, key string) (Connection, error) {
+	label = strings.TrimSpace(label)
+	if provider != "gemini" || label == "" || utf8.RuneCountInString(label) > 200 ||
+		key == "" || len(key) > 4096 || key != strings.TrimSpace(key) {
+		return Connection{}, ErrConnectionInput
+	}
+	payload, err := json.Marshal([2]string{label, key})
+	if err != nil {
+		return Connection{}, err
+	}
+	digest := hmac.New(sha256.New, s.requestKey)
+	digest.Write(payload)
+	id := uuid.NewString()
+	credential := s.credentials.Seal(nil, nil, []byte(key), []byte(company+":"+id))
+	entry, err := s.store.Create(ctx, company, id, label, requestKey, credential, digest.Sum(nil))
+	return connectionMetadata(entry), err
+}
+
+func (s *DemoConnections) List(ctx context.Context, company string, page, limit int) ([]Connection, int, error) {
+	entries, total, err := s.store.List(ctx, company, limit, (page-1)*limit)
+	result := make([]Connection, 0, len(entries))
+	for _, entry := range entries {
+		result = append(result, connectionMetadata(entry))
+	}
+	return result, total, err
+}
+
+func (s *DemoConnections) Test(ctx context.Context, company, id string) (Connection, error) {
+	credential, err := s.store.Credential(ctx, company, id)
+	if err != nil {
+		return Connection{}, err
+	}
+	key, err := s.credentials.Open(nil, nil, credential, []byte(company+":"+id))
+	if err != nil {
+		return Connection{}, err
+	}
+	valid, err := s.checkModel(ctx, string(key))
+	clear(key)
+	if err != nil {
+		return Connection{}, err
+	}
+	status := "invalid"
+	if valid {
+		status = "connected"
+	}
+	entry, err := s.store.RecordTest(ctx, company, id, status)
+	return connectionMetadata(entry), err
+}
+
+func (s *DemoConnections) Revoke(ctx context.Context, company, id string) error {
+	return s.store.Revoke(ctx, company, id)
+}
+
+func connectionMetadata(entry repositories.DemoConnection) Connection {
+	capabilities := []string{}
+	if entry.Status == "connected" {
+		capabilities = append(capabilities, "model")
+	}
+	return Connection{entry.ID, "gemini", entry.Label, entry.Status, capabilities}
+}

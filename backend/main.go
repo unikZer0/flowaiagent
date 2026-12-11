@@ -2,12 +2,14 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"log"
 	"net/http"
 	"net/mail"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -129,5 +131,43 @@ func configureDemoAuth(ctx context.Context, app *echo.Echo, db *pgxpool.Pool) er
 	auth := services.NewDemoAuth(repository, []byte(key), hash)
 	app.POST("/api/v1/auth/login", handlers.DemoLogin(auth))
 	app.GET("/api/v1/companies/current", handlers.CurrentCompany(auth))
+	rawKey := os.Getenv("CREDENTIAL_ENCRYPTION_KEY_B64")
+	if rawKey == "" {
+		return nil
+	}
+	credentialKey, err := base64.StdEncoding.DecodeString(rawKey)
+	if err != nil || len(credentialKey) != 32 {
+		return errors.New("CREDENTIAL_ENCRYPTION_KEY_B64 must be standard Base64 of 32 bytes")
+	}
+	connections := repositories.DemoConnections{DB: db}
+	model := strings.TrimSpace(os.Getenv("GEMINI_MODEL"))
+	connectionService, err := services.NewDemoConnections(connections, credentialKey, model)
+	clear(credentialKey)
+	if err != nil {
+		return err
+	}
+	if err := connections.Migrate(provisionCtx); err != nil {
+		return errors.New("could not migrate demo connections in PostgreSQL")
+	}
+	agentQuota, err := strconv.Atoi(os.Getenv("DEMO_AGENT_QUOTA"))
+	if err != nil || agentQuota < 1 {
+		return errors.New("DEMO_AGENT_QUOTA must be a positive integer")
+	}
+	agents := repositories.DemoAgents{DB: db}
+	if err := agents.Migrate(provisionCtx); err != nil {
+		return errors.New("could not migrate demo agents in PostgreSQL")
+	}
+	agentHandler := handlers.Agents{Auth: auth, Service: services.NewDemoAgents(agents, model, agentQuota)}
+	connectionHandler := handlers.Connections{Auth: auth, Service: connectionService}
+	app.GET("/api/v1/connections", connectionHandler.List)
+	app.POST("/api/v1/connections", connectionHandler.Create)
+	app.POST("/api/v1/connections/:connection_id/test", connectionHandler.Test)
+	app.DELETE("/api/v1/connections/:connection_id", connectionHandler.Revoke)
+	app.GET("/api/v1/agents", agentHandler.List)
+	app.POST("/api/v1/agents", agentHandler.Create)
+	app.GET("/api/v1/agents/:agent_id", agentHandler.Get)
+	app.PUT("/api/v1/agents/:agent_id", agentHandler.Update)
+	app.PATCH("/api/v1/agents/:agent_id/activation", agentHandler.Activate)
+	app.GET("/api/v1/tools", agentHandler.ListTools)
 	return nil
 }

@@ -8,6 +8,7 @@ web
 
 ## Users
 
+- **Small shop owners with no IT skills** (e.g. a milk-tea shop, a rice shop) are the bar for every screen: if they cannot connect LINE and their data and start using it alone, the design has failed.
 - **SME business owners and their operators** who hand everyday knowledge work to an AI worker. They mostly talk to it from LINE on their phone; the web app is where they set it up, connect their accounts, and check what it did.
 - **Approvers** inside the same company who must confirm a proposed change before the AI touches an original document.
 - **Pitch audience (investors, judges)** watching a live demo on a projector. They need to see, within seconds, that the AI really did the work, which tools it chose, and that a human stayed in control.
@@ -45,8 +46,8 @@ One general-purpose agent engine, not a chatbot and not a hard-coded automation.
 ## Brand Commitments
 
 - Product name shown in UI: **Flow AI Agent**.
-- UI language: English.
-- No existing logo, palette or typeface; the visual identity is open.
+- UI language: Thai (provider and product names remain in their original spelling).
+- UI combines Gemini-inspired light, spacious surfaces and restrained translucency with the AA&CC palette: yellow (#FFCC00), slate (#5C686D family), light ground (#F6F5F4), and ink (#1B1319). Keep the Flow product mark neutral; do not use Google's Gemini logo or wordmark as product branding.
 
 ## Evidence on Hand
 
@@ -56,6 +57,7 @@ One general-purpose agent engine, not a chatbot and not a hard-coded automation.
 
 ## Product Principles
 
+0. **Anyone can use it, starting with a small milk-tea or rice shop owner with no technical staff.** This is the top priority and overrides the rest. Connecting their own systems (LINE OA, Google, later Odoo and their other systems) must be the easiest part of the product: guided one step at a time, plain words, no jargon (no "webhook", "token", "OAuth", "BYOK" on screen), a visible check when each step works, and an error that says exactly what to do next.
 1. Show the work, not the magic: every result links to real output and the steps and tools that produced it.
 2. Humans stay in control: anything that changes an original document is shown exactly and waits for a named approver.
 3. Honest status: queued, waiting, failed and blocked are as visible as success.

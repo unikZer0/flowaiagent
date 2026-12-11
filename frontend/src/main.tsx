@@ -1,4 +1,11 @@
+import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { ServiceStatus } from "./features/status/ServiceStatus";
+import { App } from "./App";
+import "./styles/app.css";
+import "./styles/motion.css";
 
-createRoot(document.getElementById("root")!).render(<ServiceStatus />);
+createRoot(document.getElementById("root")!).render(
+  <StrictMode>
+    <App />
+  </StrictMode>,
+);

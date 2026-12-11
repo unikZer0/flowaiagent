@@ -17,7 +17,7 @@ info:
     ใช้ cleanstructure-go.md: Handler → Service → Repository/provider; RAM/Redis สำหรับบริบทชั่วคราว, PostgreSQL
     สำหรับสถานะงาน; ไม่เก็บสำเนาข้อมูลธุรกิจถาวร
 
-    สเปคนี้รักษา API contract 64 operations เดิม; registration/login, payment gateway callback, วิธีเก็บ input reference
+    สเปคนี้รักษา API contract 64 operations เดิมและเพิ่ม demo login; production registration/login, payment gateway callback, วิธีเก็บ input reference
     อย่างทนทานโดยไม่สำเนาข้อมูล และรายละเอียด model compatibility ยังต้องยืนยันก่อน implement. Native Tools ไม่ใช่
     public REST endpoints.
 
@@ -27,6 +27,47 @@ info:
 servers:
 - url: /
 paths:
+  /api/v1/auth/login:
+    post:
+      summary: Sign in as a pre-provisioned demo member
+      operationId: loginDemoMember
+      description: Enabled only in explicitly configured demo deployments. Responses use Cache-Control no-store.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: {type: string, format: email, maxLength: 254}
+                password: {type: string, format: password, maxLength: 72}
+      responses:
+        '200':
+          description: A 15-minute demo access token
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, enum: [true]}
+                  data:
+                    type: object
+                    required: [access_token, token_type, expires_in]
+                    properties:
+                      access_token: {type: string}
+                      token_type: {type: string, enum: [Bearer]}
+                      expires_in: {type: integer, enum: [900]}
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '500':
+          $ref: '#/components/responses/HTTP500'
   /api/v1/packages:
     get:
       tags:

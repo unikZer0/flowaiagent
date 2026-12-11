@@ -5,16 +5,21 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"net/mail"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
 	"flow-ai-workforce/backend/internal/handlers"
+	"flow-ai-workforce/backend/internal/repositories"
+	"flow-ai-workforce/backend/internal/services"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/labstack/echo/v4"
 	"github.com/redis/go-redis/v9"
+	"golang.org/x/crypto/bcrypt"
 )
 
 func main() {
@@ -48,6 +53,9 @@ func run() error {
 
 	app := echo.New()
 	app.HideBanner = true
+	if err := configureDemoAuth(ctx, app, db); err != nil {
+		return err
+	}
 	app.GET("/healthz", handlers.Readiness(db.Ping, func(ctx context.Context) error {
 		return cache.Ping(ctx).Err()
 	}))
@@ -72,4 +80,54 @@ func run() error {
 		defer cancel()
 		return server.Shutdown(shutdown)
 	}
+}
+
+func configureDemoAuth(ctx context.Context, app *echo.Echo, db *pgxpool.Pool) error {
+	if os.Getenv("DEMO_MODE") != "true" {
+		return nil
+	}
+	switch os.Getenv("APP_ENV") {
+	case "development", "demo":
+	default:
+		return errors.New("demo auth requires APP_ENV=development or APP_ENV=demo")
+	}
+	email := strings.ToLower(strings.TrimSpace(os.Getenv("DEMO_LOGIN_EMAIL")))
+	password := os.Getenv("DEMO_LOGIN_PASSWORD")
+	if email == "" && password == "" {
+		return nil
+	}
+	address, err := mail.ParseAddress(email)
+	if err != nil || address.Address != email || len(email) > 254 || len(password) < 12 || len(password) > 72 {
+		return errors.New("demo auth requires a valid DEMO_LOGIN_EMAIL and a 12–72 byte DEMO_LOGIN_PASSWORD")
+	}
+	key := os.Getenv("JWT_SIGNING_SECRET")
+	if len(key) < 32 {
+		return errors.New("demo auth requires a random JWT_SIGNING_SECRET of at least 32 bytes")
+	}
+	name := os.Getenv("DEMO_COMPANY_NAME")
+	if name == "" || len(name) > 200 {
+		return errors.New("demo auth requires DEMO_COMPANY_NAME (1–200 bytes)")
+	}
+	timezone := os.Getenv("APP_TIMEZONE")
+	if _, err := time.LoadLocation(timezone); err != nil || timezone == "" {
+		return errors.New("demo auth requires an IANA APP_TIMEZONE")
+	}
+	entitled := os.Getenv("DEMO_ENTITLEMENT_ACTIVE")
+	if entitled != "true" && entitled != "false" {
+		return errors.New("DEMO_ENTITLEMENT_ACTIVE must be true or false")
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	if err != nil {
+		return errors.New("could not prepare demo login credentials")
+	}
+	repository := repositories.DemoAuth{DB: db, Email: email}
+	provisionCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	if err := repository.Provision(provisionCtx, email, string(hash), name, timezone, entitled == "true"); err != nil {
+		return errors.New("could not provision demo sign-in in PostgreSQL")
+	}
+	auth := services.NewDemoAuth(repository, []byte(key), hash)
+	app.POST("/api/v1/auth/login", handlers.DemoLogin(auth))
+	app.GET("/api/v1/companies/current", handlers.CurrentCompany(auth))
+	return nil
 }

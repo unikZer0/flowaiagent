@@ -1,10 +1,20 @@
 services:
   backend:
     build: ./backend
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-8180}:8180"
     environment:
       HTTP_PORT: "8180"
       DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env}
       REDIS_URL: ${REDIS_URL:-redis://redis:56379/0}
+      APP_ENV: ${APP_ENV:-development}
+      DEMO_MODE: ${DEMO_MODE:-false}
+      APP_TIMEZONE: ${APP_TIMEZONE:-Asia/Bangkok}
+      JWT_SIGNING_SECRET: ${JWT_SIGNING_SECRET:-}
+      DEMO_LOGIN_EMAIL: ${DEMO_LOGIN_EMAIL:-}
+      DEMO_LOGIN_PASSWORD: ${DEMO_LOGIN_PASSWORD:-}
+      DEMO_COMPANY_NAME: ${DEMO_COMPANY_NAME:-Flow Demo}
+      DEMO_ENTITLEMENT_ACTIVE: ${DEMO_ENTITLEMENT_ACTIVE:-true}
     depends_on:
       postgres:
         condition: service_healthy
@@ -18,6 +28,8 @@ services:
 
   frontend:
     build: ./frontend
+    environment:
+      FLOW_BACKEND_ORIGIN: http://backend:8180
     ports:
       - "127.0.0.1:${FRONTEND_PORT:-5180}:8181"
     depends_on:

@@ -140,6 +140,13 @@ Use PR00–PR07 below, distinct from the full product P00–P20. They select a l
 - Establish Echo/React/PostgreSQL/Redis dev setup; reuse existing structure. Implement demo-only identity and entitlement using approved auth mechanism and configurable fixture. Provide migrations and isolated test records; no production bypass.
 - Gate: real provider chooses two tools in sequence; no API keys in logs; app and DB start; invalid identity/entitlement denied. If ADK fails, document exact incompatibility and stop for decision on alternative Go runtime. Do not silently swap the architecture.
 
+#### Approved demo sign-in contract
+
+- `POST /api/v1/auth/login` accepts JSON with `email` and `password` for a pre-provisioned demo member. The endpoint is available only in explicitly enabled demo deployments.
+- On success it returns HTTP 200 with `success: true` and `data` containing `access_token`, `token_type: "Bearer"`, and `expires_in: 900`. The JWT identifies the member. Protected requests resolve membership and entitlement from server-side state.
+- Use the shared JSON error envelope. Malformed input returns 400, failed sign-in returns a generic 401, authenticated members without an active entitlement receive 403 on protected work, and rate-limited login requests receive 429. Login responses use `Cache-Control: no-store`.
+- Provision only isolated demo accounts. Sessions expire after 15 minutes and can be renewed by signing in again. Public registration, refresh, and password reset are outside this prototype contract.
+
 ### PR02 — Customer setup and BYOK (Day 2)
 - Implement customer agent create/edit/activation, connection create/test, encrypted credentials and authorized tool listing. Model/provider choices must derive from implemented capability catalog/configuration, not hardcoded frontend commercial rules.
 - Add minimal agent and connection screens; validate package limit, grants and active connection. Server-owned tenant identity. Use one working provider; no silent provider fallback.
@@ -211,7 +218,7 @@ Paths below extracted from `Flow_AI_Workforce_API.yml`; use actual schemas, secu
 | PR06 | POST | `/api/v1/approvals/{approval_id}/decision` | `decideApproval` |
 | PR06 | POST | `/api/v1/executions/{execution_id}/retry` | `retryExecution` |
 
-Auth/register/refresh are unresolved in the master contract: reuse inspected auth or propose a minimal demo auth contract for approval at PR00. No payment callback or full admin API in this prototype. The demo entitlement fixture is controlled server-side; do not create a public "mark paid" endpoint. For read-only UI use existing subscription/company APIs. If retry is not implemented safely, disable it and report the deferred operation.
+The approved PR01 demo login contract supplies temporary demo access. Production auth, registration, and refresh remain open. No payment callback or full admin API in this prototype. The demo entitlement fixture is controlled server-side; do not create a public "mark paid" endpoint. For read-only UI use existing subscription/company APIs. If retry is not implemented safely, disable it and report the deferred operation.
 
 Message request uses existing `MessageInput` (`text`, optional `session_id`); submit returns an accepted execution per canonical contract. Poll `getExecution` for queued/running/waiting_for_information/waiting_for_approval/verifying/completed/failed/cancelled/needs_reconciliation. Scheduled `TaskInput` requires `agent_id`, `title`, `instruction_ref`, `schedule`; do not invent a raw instruction field. Natural-language scheduling via submitMessage can create a proposal and customer-owned reference; transition uses `action` and `version`. ApprovalDecision requires `decision`, `action_digest`, `version`. Respect canonical idempotency and concurrency headers wherever required. Native tools are internal Go functions, not new REST routes.
 

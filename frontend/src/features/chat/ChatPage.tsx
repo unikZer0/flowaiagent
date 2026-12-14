@@ -69,7 +69,7 @@ export function ChatPage() {
           )}
           {sending && (
             <FlowMessage working>
-              <Thinking label="กำลังส่งให้ผู้ช่วย" />
+              <Thinking />
             </FlowMessage>
           )}
           <div ref={threadEnd} />

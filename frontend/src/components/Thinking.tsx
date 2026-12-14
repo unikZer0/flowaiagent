@@ -12,7 +12,7 @@ export function ThinkingDots() {
   );
 }
 
-const PHASES = ["กำลังอ่านคำสั่ง", "กำลังคิด", "กำลังหาข้อมูล", "กำลังเรียบเรียงคำตอบ"];
+const PHASES = ["กำลังคิด", "กำลังหาข้อมูล", "กำลังวิเคราะห์", "กำลังเรียบเรียงคำตอบ"];
 
 /** Steps through general phases while the backend has not said what it is doing. */
 function usePhase(active: boolean) {

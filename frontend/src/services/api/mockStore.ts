@@ -464,13 +464,10 @@ function startScript(kind: "report" | "routine" | "approval", agentId: string, c
     error_code: null,
     channel,
     request: request ?? script.request,
-    steps: script.steps.map((step, index) => ({
-      ...step,
-      // A web message did not come from LINE.
-      ...(index === 0 && channel === "web" ? { tool: "ai" as const, label: "ได้รับคำสั่งแล้ว" } : {}),
-      id: `st-${index}`,
-      state: "waiting",
-    })),
+    // A web message neither comes in nor goes out through LINE.
+    steps: script.steps
+      .filter((step) => channel !== "web" || step.tool !== "line")
+      .map((step, index) => ({ ...step, id: `st-${index}`, state: "waiting" })),
   };
   store.executions.unshift(execution);
   advance(execution, 0, kind);

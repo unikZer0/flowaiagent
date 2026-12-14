@@ -26,7 +26,7 @@ export function HomePage() {
       <header className="page-head">
         <div>
           <h1>กิจกรรม</h1>
-          <p>สั่งงานผู้ช่วยผ่าน LINE แล้วดูความคืบหน้าของทุกงานได้ที่นี่ทีละขั้น</p>
+          <p>ดูว่าผู้ช่วยกำลังทำอะไร</p>
         </div>
       </header>
 
@@ -241,7 +241,6 @@ function DemoBar({ onRun }: { onRun: (kind: "report" | "routine" | "approval") =
   return (
     <div className="demo-bar" role="group" aria-label="เดโม: จำลองว่ามีข้อความ LINE เข้ามา">
       <span className="demo-flag">ข้อมูลตัวอย่าง</span>
-      <span className="muted">จำลองข้อความและผลลัพธ์ในหน้าเว็บ</span>
       <button type="button" className="btn btn-secondary btn-sm" onClick={() => onRun("report")}>
         1 · ทำรายงานสรุป
       </button>

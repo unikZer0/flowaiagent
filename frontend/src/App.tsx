@@ -1,4 +1,4 @@
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { ApprovalsPage } from "./features/approvals/ApprovalsPage";
 import { AssistantsPage } from "./features/assistants/AssistantsPage";
 import { SessionProvider, useSession } from "./features/auth/SessionProvider";
@@ -11,13 +11,19 @@ import { RoutinesPage } from "./features/routines/RoutinesPage";
 import { AppShell } from "./features/shell/AppShell";
 import { ServiceStatus } from "./features/status/ServiceStatus";
 
+/** The backend returns from Google sign-in to "/?google=connected|failed"; show that on the connections page. */
+function RootRedirect() {
+  const google = new URLSearchParams(useLocation().search).get("google");
+  return <Navigate to={google ? `/connections?google=${encodeURIComponent(google)}` : "/chat"} replace />;
+}
+
 function AppRoutes() {
   const { signedIn } = useSession();
   if (!signedIn) return <SignInPage />;
   return (
     <Routes>
       <Route element={<AppShell />}>
-        <Route index element={<Navigate to="/chat" replace />} />
+        <Route index element={<RootRedirect />} />
         <Route path="chat" element={<ChatPage />} />
         <Route path="overview" element={<OverviewPage />} />
         <Route path="activity" element={<HomePage />} />

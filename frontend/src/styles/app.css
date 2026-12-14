@@ -1,16 +1,17 @@
 :root {
-  --bg: #f6f5f4;
-  --surface: rgba(255, 255, 255, 0.76);
-  --surface-2: rgba(255, 255, 255, 0.58);
-  --line: #e4e2dc;
-  --line-strong: #cfccc4;
-  --ink: #1b1319;
-  --ink-2: #454e51;
-  --ink-3: #5c686d;
-  --accent: #4e585c;
-  --accent-hover: #3d4649;
-  --accent-soft: #eceeef;
-  --accent-line: #c9cfd1;
+  /* Light, cool neutrals with a violet-to-cyan gradient for primary actions. */
+  --bg: #f5f7fb;
+  --surface: rgba(255, 255, 255, 0.82);
+  --surface-2: rgba(255, 255, 255, 0.64);
+  --line: #e3e7ef;
+  --line-strong: #cdd3de;
+  --ink: #141a2b;
+  --ink-2: #454e66;
+  --ink-3: #626b82;
+  --accent: #3157de;
+  --accent-hover: #2445c0;
+  --accent-soft: #edf2ff;
+  --accent-line: #c8d4fb;
   --success: #1c7444;
   --success-soft: #e7f3eb;
   --warning: #855600;
@@ -18,19 +19,21 @@
   --danger: #b42318;
   --danger-soft: #fdecea;
   --line-green: #06c755;
-  --brand: #ffcc00;
-  --brand-hover: #f2c200;
-  --brand-soft: #fff6cc;
-  --brand-line: #f0d466;
+  --brand: #3d6dff;
+  --brand-hover: #2f5ef0;
+  --brand-soft: #eaf0ff;
+  --brand-line: #b9cbff;
+  --brand-grad: linear-gradient(135deg, #6a4dff 0%, #3a74ff 52%, #22c4ec 100%);
+  --on-brand: #ffffff;
 
   --radius: 15px;
   --radius-sm: 10px;
   --glass-edge: rgba(255, 255, 255, 0.88);
-  --glass-shadow: 0 10px 28px rgba(92, 104, 109, 0.1);
+  --glass-shadow: 0 10px 28px rgba(40, 60, 120, 0.08);
   --shadow-pop: 0 16px 38px rgba(27, 29, 34, 0.14), 0 3px 8px rgba(27, 29, 34, 0.06);
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
 
-  --font: "Inter", "Noto Sans Thai", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font: "LINE Seed Sans TH", "Inter", "Noto Sans Thai", system-ui, -apple-system, "Segoe UI", sans-serif;
   --fs-xs: 0.8125rem;
   --fs-sm: 0.875rem;
   --fs-md: 1rem;
@@ -58,8 +61,8 @@ body {
   margin: 0;
   min-height: 100vh;
   background:
-    radial-gradient(ellipse at 82% 5%, rgba(255, 204, 0, 0.13), transparent 34rem),
-    radial-gradient(ellipse at 38% 92%, rgba(92, 104, 109, 0.09), transparent 38rem),
+    radial-gradient(ellipse at 85% 0%, rgba(90, 110, 255, 0.12), transparent 36rem),
+    radial-gradient(ellipse at 15% 100%, rgba(34, 196, 236, 0.1), transparent 40rem),
     var(--bg);
 }
 
@@ -188,7 +191,7 @@ a {
   transition: background-color 150ms var(--ease), color 150ms var(--ease);
 }
 
-.sidebar-toggle:hover { background: rgba(92, 104, 109, 0.1); color: var(--ink); }
+.sidebar-toggle:hover { background: rgba(61, 109, 255, 0.08); color: var(--ink); }
 
 .brand-mark {
   display: grid;
@@ -196,8 +199,8 @@ a {
   width: 36px;
   height: 36px;
   border-radius: 13px;
-  background: var(--brand);
-  color: var(--ink);
+  background: var(--brand-grad);
+  color: var(--on-brand);
 }
 
 .nav {
@@ -412,12 +415,14 @@ a {
 }
 
 .btn-primary {
-  background: var(--brand);
-  color: var(--ink);
+  background: var(--brand-grad);
+  color: var(--on-brand);
+  box-shadow: 0 6px 16px rgba(58, 116, 255, 0.24);
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: var(--brand-hover);
+  background: var(--brand-grad);
+  filter: brightness(1.07);
 }
 
 .btn-secondary {

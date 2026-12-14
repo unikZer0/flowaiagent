@@ -5,7 +5,7 @@ import type { Agent, DepartmentId } from "../../types/api";
 import { deriveSetup } from "../connections/useConnections";
 import { DEPARTMENTS, type Department, departmentOf } from "../departments/departments";
 
-const DEFAULT_TOOLS = ["drive.search", "drive.read", "docs.create", "docs.update"];
+const DEFAULT_TOOLS = ["drive.search", "drive.read", "docs.create", "docs.prepare_update"];
 
 export interface DepartmentGroup {
   department: Department;
@@ -24,6 +24,7 @@ export function useAssistants() {
   const [formError, setFormError] = useState<string | null>(null);
   const [toggling, setToggling] = useState<string | null>(null);
   const [enabling, setEnabling] = useState<DepartmentId | null>(null);
+  const [selectedId, setSelectedId] = useState<DepartmentId>("ceo");
   const [groupErrors, setGroupErrors] = useState<Partial<Record<DepartmentId, string>>>({});
 
   const list = agents.data ?? [];
@@ -55,8 +56,9 @@ export function useAssistants() {
       ...input,
       model_connection_id: setup.ai.id,
       model: setup.ai.provider === "openai" ? "gpt-4.1-mini" : "gemini-2.5-flash",
-      tool_ids: DEFAULT_TOOLS,
-      connection_ids: [setup.google?.id, setup.line?.id].filter((id): id is string => Boolean(id)),
+      // The backend accepts Google tools only with exactly one Google Drive connection.
+      tool_ids: setup.google ? DEFAULT_TOOLS : [],
+      connection_ids: setup.google ? [setup.google.id] : [],
     });
     await agents.reload();
   }
@@ -106,6 +108,8 @@ export function useAssistants() {
     error: agents.error,
     reload: agents.reload,
     groups,
+    selected: groups.find((g) => g.department.id === selectedId) ?? groups[0],
+    select: setSelectedId,
     activeCount: list.filter((a) => a.active).length,
     aiReady: Boolean(setup.ai),
     creating,

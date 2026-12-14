@@ -39,7 +39,7 @@ export function ConnectionsPage() {
       <header className="page-head">
         <div>
           <h1>การเชื่อมต่อ</h1>
-          <p>เชื่อมร้านของคุณครั้งเดียว ใช้เวลาประมาณ 5 นาที ทำได้ครบจากหน้านี้</p>
+          <p>ทำครั้งเดียว ประมาณ 5 นาที</p>
         </div>
         {!model.loading && (
           <span className={`badge ${setup.nextStep ? "badge-info" : "badge-success"}`}>
@@ -54,6 +54,14 @@ export function ConnectionsPage() {
         <ErrorNotice message={model.loadError} onRetry={() => void model.reload()} />
       ) : (
         <div className="stack" style={{ gap: 32 }}>
+          {model.googleResult === "connected" && (
+            <p className="notice notice-success" role="status">
+              <Check size={18} aria-hidden /> เชื่อม Google Drive แล้ว
+            </p>
+          )}
+          {model.googleResult === "failed" && (
+            <ErrorNotice message="เชื่อม Google ไม่สำเร็จ ลองอีกครั้ง" />
+          )}
           <ol className="steps">
             <Step
               id="line"
@@ -61,7 +69,7 @@ export function ConnectionsPage() {
               icon={<MessageCircle size={20} aria-hidden />}
               tone="line"
               title="เชื่อม LINE ของร้าน"
-              promise="ผู้ช่วยจะคุยกับคุณผ่าน LINE Official Account ของร้าน"
+              promise="ให้ผู้ช่วยคุยกับคุณใน LINE"
               done={Boolean(setup.line)}
               doneText={setup.line ? "เชื่อม LINE แล้ว" : undefined}
               current={current}
@@ -75,7 +83,7 @@ export function ConnectionsPage() {
               icon={<Smartphone size={20} aria-hidden />}
               tone="line"
               title="ผูกมือถือของคุณ"
-              promise="เพื่อให้ผู้ช่วยรู้ว่าเป็นคุณ และมีแค่คุณที่สั่งงานได้"
+              promise="มีแค่คุณที่สั่งงานได้"
               done={setup.phoneLinked}
               doneText="ผูกมือถือแล้ว"
               locked={!setup.line}
@@ -91,7 +99,7 @@ export function ConnectionsPage() {
               icon={<HardDrive size={20} aria-hidden />}
               tone="drive"
               title="เชื่อม Google Drive"
-              promise="ที่เก็บเอกสารของคุณ รายงานที่ผู้ช่วยเขียนก็จะบันทึกไว้ที่นี่"
+              promise="ให้ผู้ช่วยอ่านและเขียนเอกสาร"
               done={Boolean(setup.google)}
               doneText="เชื่อม Google Drive แล้ว"
               current={current}
@@ -105,7 +113,7 @@ export function ConnectionsPage() {
               icon={<KeyRound size={20} aria-hidden />}
               tone="ai"
               title="ใส่ AI Key ของคุณ"
-              promise="AI ที่ใช้คิดและทำงาน คุณจ่ายค่าใช้งานกับบริษัท AI โดยตรงตามที่ใช้จริง"
+              promise="สมองของผู้ช่วย จ่ายตามที่ใช้จริง"
               done={Boolean(setup.ai)}
               doneText={setup.ai ? `ใช้ ${setup.ai.label}` : undefined}
               current={current}
@@ -120,14 +128,13 @@ export function ConnectionsPage() {
               การเชื่อมต่ออื่นๆ
             </h2>
             <ul className="more-list">
-              {MORE_SYSTEMS.map(({ name, detail, Icon, tone }) => (
+              {MORE_SYSTEMS.map(({ name, Icon, tone }) => (
                 <li key={name} className="card more-row">
                   <span className={`icon-chip ${tone}`}>
                     <Icon size={20} aria-hidden />
                   </span>
                   <div className="stack" style={{ gap: 2 }}>
                     <strong>{name}</strong>
-                    <span className="muted">{detail}</span>
                   </div>
                   <span className="badge badge-neutral">เร็วๆ นี้</span>
                 </li>
@@ -189,7 +196,7 @@ function Step(p: StepProps) {
   );
 }
 
-function SecretField(props: { id: string; label: string; hint: string; value: string; onChange: (v: string) => void }) {
+function SecretField(props: { id: string; label: string; hint?: string; value: string; onChange: (v: string) => void }) {
   const [shown, setShown] = useState(false);
   return (
     <div className="field">
@@ -213,7 +220,7 @@ function SecretField(props: { id: string; label: string; hint: string; value: st
           {shown ? <EyeOff size={18} aria-hidden /> : <Eye size={18} aria-hidden />}
         </button>
       </div>
-      <span className="hint">{props.hint}</span>
+      {props.hint && <span className="hint">{props.hint}</span>}
     </div>
   );
 }
@@ -259,23 +266,22 @@ function LinePanel({ model }: { model: ConnectionsModel }) {
     <div className="panel-grid">
       <ol className="howto">
         <li>
-          เปิดหน้า LINE Developers แล้วเข้าสู่ระบบด้วยบัญชี LINE ที่เป็นเจ้าของ Official Account ของร้าน
+          เข้า LINE Developers ด้วยบัญชีเจ้าของร้าน
           <a className="btn btn-secondary btn-sm" href="https://developers.line.biz/console/" target="_blank" rel="noreferrer">
             เปิด LINE Developers <ExternalLink size={15} aria-hidden />
           </a>
         </li>
         <li>
-          เลือกร้านของคุณ แล้วไปที่แท็บ <strong>Basic settings</strong> คัดลอก <strong>Channel secret</strong>
+          คัดลอก <strong>Channel secret</strong> (แท็บ Basic settings)
         </li>
         <li>
-          ไปที่แท็บ <strong>Messaging API</strong> ตรง <strong>Channel access token</strong> กด{" "}
-          <strong>Issue</strong> แล้วคัดลอก
+          กด <strong>Issue</strong> แล้วคัดลอก <strong>Channel access token</strong> (แท็บ Messaging API)
         </li>
-        <li>วางทั้งสองอย่างที่นี่ ที่เหลือระบบตั้งค่าให้เอง</li>
+        <li>วางทั้งสองช่อง แล้วกดเชื่อม</li>
       </ol>
       <div className="stack" style={{ gap: 16 }}>
-        <SecretField id="line-secret" label="Channel secret" hint="อยู่ในแท็บ Basic settings" value={secret} onChange={setSecret} />
-        <SecretField id="line-token" label="Channel access token" hint="อยู่ในแท็บ Messaging API" value={token} onChange={setToken} />
+        <SecretField id="line-secret" label="Channel secret" value={secret} onChange={setSecret} />
+        <SecretField id="line-token" label="Channel access token" value={token} onChange={setToken} />
         {model.errors.line && <ErrorNotice message={model.errors.line} />}
         <SubmitButton
           busy={model.busy === "line"}
@@ -296,9 +302,9 @@ function PhonePanel({ model }: { model: ConnectionsModel }) {
   return (
     <div className="panel-grid">
       <ol className="howto">
-        <li>เปิด LINE บนมือถือ แล้วเพิ่ม Official Account ของร้านเป็นเพื่อน</li>
-        <li>ส่งรหัส 6 หลักที่แสดงตรงนี้ไปในแชท</li>
-        <li>จะมีข้อความตอบกลับใน LINE ว่าผูกมือถือเรียบร้อยแล้ว</li>
+        <li>แอด LINE ร้านเป็นเพื่อน</li>
+        <li>ส่งรหัส 6 หลักนี้ในแชท</li>
+        <li>รอข้อความยืนยันใน LINE</li>
       </ol>
       <div className="stack" style={{ gap: 16 }}>
         {code ? (
@@ -353,7 +359,7 @@ function GooglePanel({ model }: { model: ConnectionsModel }) {
   return (
     <div className="panel-grid">
       <ol className="howto">
-        <li>กดปุ่ม แล้วจะมีหน้าของ Google เปิดขึ้นมา</li>
+        <li>กดปุ่มด้านล่าง</li>
         <li>เลือกบัญชี Google ที่ร้านใช้</li>
         <li>กด <strong>Allow</strong> (อนุญาต) แล้วจะกลับมาหน้านี้เอง</li>
       </ol>
@@ -375,6 +381,8 @@ const AI_OPTIONS = {
   gemini: { name: "Google Gemini", keyUrl: "https://aistudio.google.com/app/apikey", where: "Google AI Studio" },
   openai: { name: "OpenAI (ChatGPT)", keyUrl: "https://platform.openai.com/api-keys", where: "เว็บไซต์ OpenAI" },
 } as const;
+// The backend accepts Gemini keys only for now; OpenAI is offered in demo mode.
+const AI_CHOICES = (Object.keys(AI_OPTIONS) as Array<keyof typeof AI_OPTIONS>).filter((id) => usingMocks || id === "gemini");
 
 function AiPanel({ model }: { model: ConnectionsModel }) {
   const [provider, setProvider] = useState<"gemini" | "openai">("gemini");
@@ -395,7 +403,7 @@ function AiPanel({ model }: { model: ConnectionsModel }) {
       <div className="stack" style={{ gap: 12 }}>
         <fieldset className="choice">
           <legend>คุณใช้ AI ตัวไหน?</legend>
-          {(Object.keys(AI_OPTIONS) as Array<keyof typeof AI_OPTIONS>).map((id) => (
+          {AI_CHOICES.map((id) => (
             <label key={id} className={`choice-item${provider === id ? " is-selected" : ""}`}>
               <input type="radio" name="ai" value={id} checked={provider === id} onChange={() => setProvider(id)} />
               {AI_OPTIONS[id].name}
@@ -409,7 +417,7 @@ function AiPanel({ model }: { model: ConnectionsModel }) {
               ขอ Key <ExternalLink size={15} aria-hidden />
             </a>
           </li>
-          <li>คัดลอก Key ทั้งหมดแล้ววางที่นี่</li>
+          <li>วาง Key ที่นี่</li>
         </ol>
       </div>
       <div className="stack" style={{ gap: 16 }}>

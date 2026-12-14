@@ -98,7 +98,7 @@
     inset: 0;
     z-index: -1;
     border-radius: inherit;
-    background: var(--brand);
+    background: var(--brand-grad);
     view-transition-name: tab-pill;
   }
 

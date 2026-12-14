@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useResource } from "../../hooks/useResource";
 import { flowApi } from "../../services/api/flowApi";
 import type { BindingCode, Connection } from "../../types/api";
@@ -42,6 +43,18 @@ export function useConnections() {
   const [busy, setBusy] = useState<SetupStepId | "disconnect" | null>(null);
   const [errors, setErrors] = useState<Partial<Record<SetupStepId, string>>>({});
   const [bindingCode, setBindingCode] = useState<BindingCode | null>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [googleResult, setGoogleResult] = useState<"connected" | "failed" | null>(null);
+
+  // Coming back from Google sign-in: remember the result once, then clean the address bar.
+  const googleParam = searchParams.get("google");
+  useEffect(() => {
+    if (!googleParam) return;
+    setGoogleResult(googleParam === "connected" ? "connected" : "failed");
+    setSearchParams({}, { replace: true });
+    void resource.reload();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [googleParam]);
 
   async function run(step: SetupStepId | "disconnect", action: () => Promise<unknown>) {
     setBusy(step);
@@ -65,6 +78,8 @@ export function useConnections() {
     busy,
     errors,
     bindingCode,
+    googleResult,
+    dismissGoogleResult: () => setGoogleResult(null),
     connectLine: (secret: string, token: string) => {
       if (!secret.trim() || !token.trim()) {
         setErrors((e) => ({ ...e, line: "วางรหัสจาก LINE ให้ครบทั้ง 2 ช่องก่อน" }));

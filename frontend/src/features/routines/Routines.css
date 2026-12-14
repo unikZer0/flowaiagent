@@ -6,8 +6,8 @@
 }
 
 .routine.is-proposed {
-  border-color: #f0d79a;
-  background: #fffdf6;
+  border-color: var(--brand-line);
+  background: linear-gradient(118deg, #f1f4ff, rgba(255, 255, 255, 0.86) 60%);
 }
 
 .routine.is-paused .routine-title,

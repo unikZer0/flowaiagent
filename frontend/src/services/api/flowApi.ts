@@ -17,6 +17,20 @@ import { mockApi } from "./mockStore";
 
 export const usingMocks = import.meta.env.VITE_USE_MOCKS === "true";
 
+// The API does not store an agent's department yet, so the browser remembers it.
+const DEPARTMENTS_KEY = "flow.agentDepartments";
+function savedDepartments(): Record<string, Agent["department"]> {
+  try {
+    return JSON.parse(localStorage.getItem(DEPARTMENTS_KEY) ?? "{}");
+  } catch {
+    return {};
+  }
+}
+function rememberDepartment(agentId: string, department: Agent["department"]) {
+  if (!department) return;
+  localStorage.setItem(DEPARTMENTS_KEY, JSON.stringify({ ...savedDepartments(), [agentId]: department }));
+}
+
 const idempotent = () => ({ "Idempotency-Key": crypto.randomUUID() });
 
 async function fromMock<T>(run: () => Promise<T>): Promise<T> {
@@ -112,14 +126,19 @@ export const flowApi = {
     return apiRequest<void>(`/connections/${id}`, { method: "DELETE" });
   },
 
-  listAgents(): Promise<Agent[]> {
+  async listAgents(): Promise<Agent[]> {
     if (usingMocks) return fromMock(() => mockApi.listAgents());
-    return apiRequest<Agent[]>("/agents?limit=100");
+    const agents = await apiRequest<Agent[]>("/agents?limit=100");
+    const departments = savedDepartments();
+    return agents.map((agent) => ({ ...agent, department: agent.department ?? departments[agent.id] }));
   },
 
-  createAgent(input: AgentInput): Promise<Agent> {
+  async createAgent(input: AgentInput): Promise<Agent> {
     if (usingMocks) return fromMock(() => mockApi.createAgent(input));
-    return apiRequest<Agent>("/agents", { method: "POST", headers: idempotent(), body: input });
+    const { department, ...body } = input;
+    const agent = await apiRequest<Agent>("/agents", { method: "POST", headers: idempotent(), body });
+    rememberDepartment(agent.id, department);
+    return { ...agent, department };
   },
 
   setAgentActive(agent: Agent, active: boolean): Promise<Agent | undefined> {
@@ -163,7 +182,16 @@ export const flowApi = {
         instruction_ref: task.instruction_ref,
         schedule: { kind: "once", run_at: runAt, timezone: task.schedule.timezone },
       },
-    }).then(() => ({ run_at: runAt }));
+    })
+      // New tasks wait for confirmation; confirm right away so the test run starts on time.
+      .then((created) =>
+        apiRequest<Task>(`/tasks/${created.id}/transition`, {
+          method: "POST",
+          headers: idempotent(),
+          body: { action: "confirm", version: created.version },
+        }),
+      )
+      .then(() => ({ run_at: runAt }));
   },
 
   listApprovals(): Promise<Approval[]> {

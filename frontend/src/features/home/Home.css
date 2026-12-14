@@ -4,8 +4,8 @@
   gap: 18px;
   margin-bottom: 20px;
   padding: 20px 24px;
-  border-color: rgba(255, 204, 0, 0.45);
-  background: linear-gradient(118deg, rgba(255, 255, 255, 0.84), rgba(255, 250, 221, 0.66));
+  border-color: var(--brand-line);
+  background: linear-gradient(118deg, #eef2ff, rgba(255, 255, 255, 0.86) 60%);
 }
 
 .setup-bar {
@@ -21,7 +21,7 @@
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: var(--brand);
+  background: var(--brand-grad);
   transition: width 400ms var(--ease);
 }
 
@@ -151,9 +151,9 @@
 }
 
 .is-current .job-step-mark {
-  border-color: #d9a900;
-  color: var(--ink);
-  background: var(--brand);
+  border-color: transparent;
+  color: var(--on-brand);
+  background: var(--brand-grad);
 }
 
 .is-current .job-step-mark::after {
@@ -161,7 +161,7 @@
   position: absolute;
   inset: -6px;
   border-radius: 50%;
-  border: 2px solid #d9a900;
+  border: 2px solid var(--brand);
   opacity: 0;
   animation: ping 1.6s var(--ease) infinite;
 }
@@ -247,6 +247,17 @@
 }
 
 .line-phone {
+  /* LINE itself is light; keep the preview true to it inside the dark app. */
+  color-scheme: light;
+  --ink: #111;
+  --ink-2: #3d3d3d;
+  --ink-3: #6b6b6b;
+  --line: #e3e3e3;
+  --surface: #fff;
+  --surface-2: #f4f4f4;
+  --success-soft: #e7f3eb;
+  --warning-soft: #fff3d6;
+  color: var(--ink);
   margin: 0;
   overflow: hidden;
   border-radius: 18px;

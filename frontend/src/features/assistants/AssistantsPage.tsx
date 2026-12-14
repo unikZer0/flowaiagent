@@ -13,7 +13,7 @@ export function AssistantsPage() {
       <header className="page-head">
         <div>
           <h1>ผู้ช่วย AI</h1>
-          <p>แบ่งตามแผนก แต่ละแผนกมีผู้ช่วยสำเร็จรูปให้กดเปิดใช้ได้เลย และแก้คำสั่งเองได้ทีหลัง</p>
+          <p>เลือกแผนก แล้วกดเปิดใช้</p>
         </div>
         {!m.creating && (
           <button type="button" className="btn btn-primary" onClick={() => m.startNew("ceo", false)}>
@@ -24,7 +24,7 @@ export function AssistantsPage() {
 
       {!m.aiReady && !m.loading && (
         <p className="notice notice-info" style={{ marginBottom: 20 }}>
-          ผู้ช่วยต้องมี AI Key ถึงจะทำงานได้ <Link to="/connections">ใส่ได้ที่หน้าการเชื่อมต่อ</Link>
+          ต้องใส่ AI Key ก่อน <Link to="/connections">ไปที่การเชื่อมต่อ</Link>
         </p>
       )}
 
@@ -35,10 +35,31 @@ export function AssistantsPage() {
       ) : m.error ? (
         <ErrorNotice message={m.error} onRetry={() => void m.reload()} />
       ) : (
-        <div className="dept-groups">
-          {m.groups.map((g) => (
-            <DepartmentSection key={g.department.id} group={g} m={m} />
-          ))}
+        <div className="card dept-split">
+          <nav className="dept-nav" aria-label="แผนก">
+            {m.groups.map(({ department: d, agents }) => {
+              const on = agents.filter((a) => a.active).length;
+              return (
+                <button
+                  key={d.id}
+                  type="button"
+                  className="dept-nav-item"
+                  aria-pressed={m.selected?.department.id === d.id}
+                  onClick={() => m.select(d.id)}
+                >
+                  <span className="dept-nav-icon">
+                    <d.Icon size={19} aria-hidden />
+                  </span>
+                  <span className="dept-nav-text">
+                    <strong>{d.label}</strong>
+                    <small>{d.summary}</small>
+                  </span>
+                  {on > 0 && <span className="dept-nav-count num" aria-label={`เปิดอยู่ ${on}`}>{on}</span>}
+                </button>
+              );
+            })}
+          </nav>
+          {m.selected && <DepartmentSection key={m.selected.department.id} group={m.selected} m={m} />}
         </div>
       )}
     </>
@@ -51,15 +72,14 @@ function DepartmentSection({ group, m }: { group: DepartmentGroup; m: Model }) {
   const { department: d, agents } = group;
   const headingId = `dept-${d.id}`;
   return (
-    <section className="dept-group" aria-labelledby={headingId}>
+    <section className="dept-detail" aria-labelledby={headingId}>
       <header className="dept-head">
-        <span className="icon-chip">
-          <d.Icon size={20} aria-hidden />
-        </span>
-        <h2 id={headingId} className="section-title">
-          {d.label}
-        </h2>
-        <span className="muted num">{agents.length > 0 ? `${agents.length} ผู้ช่วย` : "ยังไม่ได้เปิดใช้"}</span>
+        <div className="stack" style={{ gap: 4, flex: 1, minWidth: 0 }}>
+          <h2 id={headingId} className="dept-title">
+            {d.label}
+          </h2>
+          <p className="muted">{d.summary}</p>
+        </div>
         {agents.length > 0 && d.id !== "other" && (
           <button type="button" className="btn btn-ghost btn-sm dept-add" onClick={() => m.startNew(d.id, false)}>
             <Plus size={16} aria-hidden /> เพิ่มในแผนกนี้
@@ -94,6 +114,22 @@ function DepartmentSection({ group, m }: { group: DepartmentGroup; m: Model }) {
             </div>
           )}
         </div>
+      )}
+
+      {d.example.ask && (
+        <figure className="dept-chat" aria-label={`ตัวอย่างการคุยกับ${d.template.name} ใน LINE`}>
+          <figcaption>ตัวอย่าง</figcaption>
+          <p className="dept-chat-me">{d.example.ask}</p>
+          <div className="dept-chat-ai">
+            <span className="dept-chat-avatar" aria-hidden>
+              <d.Icon size={15} />
+            </span>
+            <div>
+              <small>{agents[0]?.name ?? d.template.name}</small>
+              <p>{d.example.reply}</p>
+            </div>
+          </div>
+        </figure>
       )}
     </section>
   );

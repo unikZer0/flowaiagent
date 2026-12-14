@@ -124,7 +124,7 @@ export function OverviewPage() {
               </Link>
             </div>
             {m.activeAgents.length === 0 ? (
-              <p className="muted">ยังไม่ได้เปิดผู้ช่วย เลือกจากแผนกที่หน้าผู้ช่วย AI ได้เลย</p>
+              <p className="muted">ยังไม่ได้เปิดผู้ช่วย</p>
             ) : (
               <ul className="ov-agent-list">
                 {m.activeAgents.map((a) => {
@@ -154,7 +154,7 @@ export function OverviewPage() {
               </Link>
             </div>
             {m.recent.length === 0 ? (
-              <p className="muted">ยังไม่มีงาน ลองสั่งงานผู้ช่วยผ่าน LINE ดูครับ</p>
+              <p className="muted">ยังไม่มีงาน</p>
             ) : (
               <ul className="ov-recent-list">
                 {m.recent.map((e) => (

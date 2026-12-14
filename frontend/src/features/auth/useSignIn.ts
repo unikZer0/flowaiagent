@@ -1,6 +1,5 @@
 import { type FormEvent, useState } from "react";
 import { ApiError } from "../../services/api/apiClient";
-import { type DemoPreset, getDemoPreset, setDemoPreset } from "../../services/api/mockStore";
 import { useSession } from "./SessionProvider";
 
 export function useSignIn() {
@@ -33,13 +32,5 @@ export function useSignIn() {
     }
   }
 
-  // Demo data is built when the app loads, so switching the starting point reloads the page.
-  const preset = getDemoPreset();
-  function choosePreset(next: DemoPreset) {
-    if (next === preset) return;
-    setDemoPreset(next);
-    window.location.reload();
-  }
-
-  return { email, setEmail, password, setPassword, submitting, error, submit, expiredNotice, preset, choosePreset };
+  return { email, setEmail, password, setPassword, submitting, error, submit, expiredNotice };
 }

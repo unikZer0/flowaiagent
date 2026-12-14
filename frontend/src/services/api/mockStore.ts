@@ -21,23 +21,7 @@ const nextMorning = () => {
 };
 const minutesFromNow = (m: number) => new Date(Date.now() + m * 60_000).toISOString();
 
-/**
- * How the demo starts. "ready": LINE, phone, Google Drive and AI are already connected (for Demo 1-3).
- * "fresh": nothing connected, to show setup. Chosen on the sign-in page; read once when the app loads.
- */
-export type DemoPreset = "ready" | "fresh";
-const PRESET_KEY = "flow.demoPreset";
-export function getDemoPreset(): DemoPreset {
-  try {
-    return localStorage.getItem(PRESET_KEY) === "fresh" ? "fresh" : "ready";
-  } catch {
-    return "ready";
-  }
-}
-export function setDemoPreset(preset: DemoPreset) {
-  localStorage.setItem(PRESET_KEY, preset);
-}
-
+// Sample data is for UI work only; it starts fully connected.
 const READY_CONNECTIONS: Connection[] = [
   { id: "cn-line", provider: "line", label: "LINE ร้านบ้านชานมไข่มุก", status: "connected", capabilities: ["receive_messages", "send_messages", "owner_linked"] },
   { id: "cn-google", provider: "google", label: "Google Drive", status: "connected", capabilities: ["drive.read", "docs.write"] },
@@ -58,7 +42,7 @@ interface Store {
 
 const store: Store = {
   company: { id: "co-1", name: "ร้านบ้านชานมไข่มุก", timezone: "Asia/Bangkok" },
-  connections: getDemoPreset() === "ready" ? READY_CONNECTIONS.map((c) => ({ ...c, capabilities: [...c.capabilities] })) : [],
+  connections: READY_CONNECTIONS.map((c) => ({ ...c, capabilities: [...c.capabilities] })),
   agents: [
     {
       id: "ag-1",

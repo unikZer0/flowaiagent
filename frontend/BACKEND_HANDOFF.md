@@ -106,3 +106,27 @@ So `GET /executions/{execution_id}` and `steps[]` are what make this look alive.
    "กำลังค้นเอกสารใน Drive…" message for long jobs; avoid a message per step (push quota).
 3. Finish with the result Flex message (doc link / schedule confirm / approval buttons).
 Docs: https://developers.line.biz/en/docs/messaging-api/use-loading-indicator/
+
+## Sign in with LINE / Google (proposed, not in contract V1.6)
+
+The sign-in page has "เข้าสู่ระบบด้วย LINE" and "เข้าสู่ระบบด้วย Google" above the email
+form. Until the backend has these endpoints, a click shows "ยังเข้าสู่ระบบด้วย … ไม่ได้ ใช้อีเมลไปก่อน".
+
+1. `POST /auth/oauth/start` (no auth) `{"provider": "line" | "google"}` → `{authorization_url}`.
+   The frontend sends the browser there.
+2. `GET /auth/oauth/{provider}/callback`: verify `state`, find or create the user, then redirect to
+   `FRONTEND_BASE_URL/?login_code=<one-time code, ~60 s, single use>`
+   or `FRONTEND_BASE_URL/?login=cancelled|failed`.
+3. `POST /auth/oauth/exchange` (no auth) `{"code": "..."}` → the same body as `/auth/login`
+   (`{access_token, token_type, expires_in}`).
+
+The code exchange keeps the access token out of the URL and browser history.
+
+Notes:
+- LINE needs a **LINE Login channel** (separate from the Messaging API channel). If it is under the
+  **same LINE provider** as the shop's OA, the `userId` from login equals the `userId` in webhooks,
+  so the backend can link the owner's LINE automatically and skip the binding-code step.
+- Google sign-in should ask only `openid email profile`. Drive access stays a separate consent on
+  the connections page.
+- The LINE button uses a stand-in icon; replace it with the official LINE Login button asset
+  (LINE's brand guidelines) before going live.

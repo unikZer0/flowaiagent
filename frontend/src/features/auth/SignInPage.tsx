@@ -1,4 +1,5 @@
 import { AlertCircle, Loader2, Info } from "lucide-react";
+import { GoogleIcon, LineIcon } from "../../components/BrandIcons";
 import { FlowMark } from "../../components/FlowMark";
 import { usingMocks } from "../../services/api/flowApi";
 import { useSignIn } from "./useSignIn";
@@ -33,6 +34,28 @@ export function SignInPage() {
             ระบบออกจากระบบให้เพื่อความปลอดภัย กรุณาเข้าสู่ระบบอีกครั้ง
           </div>
         )}
+
+        {m.social === "returning" ? (
+          <div className="notice notice-info" role="status">
+            <Loader2 size={18} className="spin" aria-hidden />
+            กำลังเข้าสู่ระบบ…
+          </div>
+        ) : (
+          <div className="signin-social">
+            <button type="button" className="btn-social is-line" disabled={m.social !== null} onClick={() => void m.startSocial("line")}>
+              {m.social === "line" ? <Loader2 size={20} className="spin" aria-hidden /> : <LineIcon />}
+              เข้าสู่ระบบด้วย LINE
+            </button>
+            <button type="button" className="btn-social is-google" disabled={m.social !== null} onClick={() => void m.startSocial("google")}>
+              {m.social === "google" ? <Loader2 size={20} className="spin" aria-hidden /> : <GoogleIcon />}
+              เข้าสู่ระบบด้วย Google
+            </button>
+          </div>
+        )}
+
+        <p className="signin-divider">
+          <span>หรือใช้อีเมล</span>
+        </p>
 
         <form className="stack" style={{ gap: 16 }} onSubmit={m.submit} noValidate>
           <div className="field">

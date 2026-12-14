@@ -18,6 +18,8 @@ import { mockApi } from "./mockStore";
 
 export const usingMocks = import.meta.env.VITE_USE_MOCKS === "true";
 
+export type SocialProvider = "line" | "google";
+
 // The API does not store an agent's department yet, so the browser remembers it.
 const DEPARTMENTS_KEY = "flow.agentDepartments";
 function savedDepartments(): Record<string, Agent["department"]> {
@@ -79,6 +81,29 @@ export const flowApi = {
       body: { email, password },
       auth: false,
     });
+  },
+
+  /**
+   * Sign in with Google or LINE. Proposed API (not in contract V1.6): the backend returns an
+   * authorization URL, and after consent redirects to FRONTEND_BASE_URL/?login_code=… (or
+   * ?login=failed|cancelled). The one-time code is then exchanged, so no token appears in the URL.
+   */
+  async startSocialLogin(provider: SocialProvider): Promise<void> {
+    if (usingMocks) {
+      window.location.assign(`/?login_code=demo-${provider}`);
+      return;
+    }
+    const { authorization_url } = await apiRequest<{ authorization_url: string }>("/auth/oauth/start", {
+      method: "POST",
+      auth: false,
+      body: { provider },
+    });
+    window.location.assign(authorization_url);
+  },
+
+  exchangeLoginCode(code: string): Promise<LoginResult> {
+    if (usingMocks) return fromMock(() => mockApi.login("owner@example.com", code));
+    return apiRequest<LoginResult>("/auth/oauth/exchange", { method: "POST", auth: false, body: { code } });
   },
 
   getCompany(): Promise<Company> {

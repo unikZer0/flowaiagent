@@ -1,11 +1,14 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { clearToken, getToken, saveToken, setUnauthorizedHandler } from "../../services/api/apiClient";
 import { flowApi } from "../../services/api/flowApi";
+import type { LoginResult } from "../../types/api";
 
 interface Session {
   signedIn: boolean;
   expiredNotice: boolean;
   signIn: (email: string, password: string) => Promise<void>;
+  /** Finishes Google/LINE sign-in with the one-time code from the redirect. */
+  signInWithCode: (code: string) => Promise<void>;
   signOut: () => void;
 }
 
@@ -22,12 +25,21 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  const signIn = useCallback(async (email: string, password: string) => {
-    const result = await flowApi.login(email, password);
+  const start = useCallback((result: LoginResult) => {
     saveToken(result.access_token, result.expires_in);
     setExpiredNotice(false);
     setSignedIn(true);
   }, []);
+
+  const signIn = useCallback(
+    async (email: string, password: string) => start(await flowApi.login(email, password)),
+    [start],
+  );
+
+  const signInWithCode = useCallback(
+    async (code: string) => start(await flowApi.exchangeLoginCode(code)),
+    [start],
+  );
 
   const signOut = useCallback(() => {
     clearToken();
@@ -35,8 +47,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ signedIn, expiredNotice, signIn, signOut }),
-    [signedIn, expiredNotice, signIn, signOut],
+    () => ({ signedIn, expiredNotice, signIn, signInWithCode, signOut }),
+    [signedIn, expiredNotice, signIn, signInWithCode, signOut],
   );
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }

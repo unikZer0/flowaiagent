@@ -113,3 +113,77 @@
     padding: 24px;
   }
 }
+
+/* ---------- Sign in with LINE / Google ---------- */
+
+.signin-social {
+  display: grid;
+  gap: 10px;
+}
+
+.btn-social {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0 18px;
+  border-radius: 12px;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 150ms var(--ease), border-color 150ms var(--ease), transform 120ms var(--ease);
+}
+
+.btn-social:disabled {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+.btn-social:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.btn-social:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* LINE brand green with white text. */
+.btn-social.is-line {
+  border: 0;
+  background: #06c755;
+  color: #fff;
+}
+
+.btn-social.is-line:hover:not(:disabled) {
+  background: #05b34c;
+}
+
+.btn-social.is-google {
+  border: 1px solid var(--line-strong);
+  background: #fff;
+  color: var(--ink);
+}
+
+.btn-social.is-google:hover:not(:disabled) {
+  background: var(--bg);
+}
+
+.signin-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--fs-xs);
+}
+
+.signin-divider::before,
+.signin-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+

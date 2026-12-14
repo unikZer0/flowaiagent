@@ -9,7 +9,7 @@ the frontend does until the rest ships. Every API call lives in
 
 ```sh
 cd frontend
-cp .env.example .env.local      # then set VITE_USE_MOCKS=false (or delete the line)
+cp .env.example .env.local      # VITE_USE_MOCKS=false = real backend (the default)
 npm install
 npm run dev                     # /api is forwarded to FLOW_BACKEND_ORIGIN (default http://localhost:8180)
 ```

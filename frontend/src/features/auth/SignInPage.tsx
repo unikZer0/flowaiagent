@@ -76,6 +76,23 @@ export function SignInPage() {
             <span>โหมดตัวอย่าง: ใช้อีเมลและรหัสผ่านใดก็ได้</span>
           </div>
         )}
+        {usingMocks && (
+          <fieldset className="signin-preset">
+            <legend>เริ่ม Demo แบบ</legend>
+            {(
+              [
+                ["ready", "พร้อมใช้", "เชื่อมครบแล้ว"],
+                ["fresh", "เริ่มใหม่", "โชว์การตั้งค่า"],
+              ] as const
+            ).map(([id, label, hint]) => (
+              <label key={id} className={`signin-preset-item${m.preset === id ? " is-selected" : ""}`}>
+                <input type="radio" name="preset" value={id} checked={m.preset === id} onChange={() => m.choosePreset(id)} />
+                <strong>{label}</strong>
+                <small>{hint}</small>
+              </label>
+            ))}
+          </fieldset>
+        )}
       </section>
     </main>
   );

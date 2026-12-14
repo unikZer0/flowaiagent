@@ -2,10 +2,29 @@ import { useState } from "react";
 import { useResource } from "../../hooks/useResource";
 import { flowApi } from "../../services/api/flowApi";
 import type { Agent, DepartmentId } from "../../types/api";
-import { deriveSetup } from "../connections/useConnections";
+import { deriveSetup, type SetupStatus } from "../connections/useConnections";
 import { DEPARTMENTS, type Department, departmentOf } from "../departments/departments";
 
 const DEFAULT_TOOLS = ["drive.search", "drive.read", "docs.create", "docs.prepare_update"];
+
+export interface AssistantDraft {
+  name: string;
+  instructions: string;
+  department: DepartmentId;
+}
+
+/** Creates an assistant with the grants the backend accepts. Shared with first-run setup. */
+export async function createAssistant(input: AssistantDraft, setup: SetupStatus) {
+  if (!setup.ai) throw new Error("ใส่ AI Key ที่หน้าการเชื่อมต่อก่อน");
+  return flowApi.createAgent({
+    ...input,
+    model_connection_id: setup.ai.id,
+    model: setup.ai.provider === "openai" ? "gpt-4.1-mini" : "gemini-2.5-flash",
+    // The backend accepts Google tools only with exactly one Google Drive connection.
+    tool_ids: setup.google ? DEFAULT_TOOLS : [],
+    connection_ids: setup.google ? [setup.google.id] : [],
+  });
+}
 
 export interface DepartmentGroup {
   department: Department;
@@ -50,16 +69,8 @@ export function useAssistants() {
     setDepartment(id);
   }
 
-  async function create(input: { name: string; instructions: string; department: DepartmentId }) {
-    if (!setup.ai) throw new Error("ใส่ AI Key ที่หน้าการเชื่อมต่อก่อน");
-    await flowApi.createAgent({
-      ...input,
-      model_connection_id: setup.ai.id,
-      model: setup.ai.provider === "openai" ? "gpt-4.1-mini" : "gemini-2.5-flash",
-      // The backend accepts Google tools only with exactly one Google Drive connection.
-      tool_ids: setup.google ? DEFAULT_TOOLS : [],
-      connection_ids: setup.google ? [setup.google.id] : [],
-    });
+  async function create(input: AssistantDraft) {
+    await createAssistant(input, setup);
     await agents.reload();
   }
 

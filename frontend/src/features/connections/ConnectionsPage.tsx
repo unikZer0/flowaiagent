@@ -31,8 +31,6 @@ const MORE_SYSTEMS = [
 export function ConnectionsPage() {
   const model = useConnections();
   const { setup } = model;
-  const [open, setOpen] = useState<SetupStepId | null>(null);
-  const current = open ?? setup.nextStep;
 
   return (
     <>
@@ -62,66 +60,7 @@ export function ConnectionsPage() {
           {model.googleResult === "failed" && (
             <ErrorNotice message="เชื่อม Google ไม่สำเร็จ ลองอีกครั้ง" />
           )}
-          <ol className="steps">
-            <Step
-              id="line"
-              index={1}
-              icon={<MessageCircle size={20} aria-hidden />}
-              tone="line"
-              title="เชื่อม LINE ของร้าน"
-              promise="ให้ผู้ช่วยคุยกับคุณใน LINE"
-              done={Boolean(setup.line)}
-              doneText={setup.line ? "เชื่อม LINE แล้ว" : undefined}
-              current={current}
-              onToggle={setOpen}
-            >
-              <LinePanel model={model} />
-            </Step>
-            <Step
-              id="phone"
-              index={2}
-              icon={<Smartphone size={20} aria-hidden />}
-              tone="line"
-              title="ผูกมือถือของคุณ"
-              promise="มีแค่คุณที่สั่งงานได้"
-              done={setup.phoneLinked}
-              doneText="ผูกมือถือแล้ว"
-              locked={!setup.line}
-              lockedText="เชื่อม LINE ก่อน"
-              current={current}
-              onToggle={setOpen}
-            >
-              <PhonePanel model={model} />
-            </Step>
-            <Step
-              id="google"
-              index={3}
-              icon={<HardDrive size={20} aria-hidden />}
-              tone="drive"
-              title="เชื่อม Google Drive"
-              promise="ให้ผู้ช่วยอ่านและเขียนเอกสาร"
-              done={Boolean(setup.google)}
-              doneText="เชื่อม Google Drive แล้ว"
-              current={current}
-              onToggle={setOpen}
-            >
-              <GooglePanel model={model} />
-            </Step>
-            <Step
-              id="ai"
-              index={4}
-              icon={<KeyRound size={20} aria-hidden />}
-              tone="ai"
-              title="ใส่ AI Key ของคุณ"
-              promise="สมองของผู้ช่วย จ่ายตามที่ใช้จริง"
-              done={Boolean(setup.ai)}
-              doneText={setup.ai ? `ใช้ ${setup.ai.label}` : undefined}
-              current={current}
-              onToggle={setOpen}
-            >
-              <AiPanel model={model} />
-            </Step>
-          </ol>
+          <ConnectionSteps model={model} />
 
           <section className="stack" style={{ gap: 12 }} aria-labelledby="more-title">
             <h2 id="more-title" className="section-title">
@@ -161,6 +100,75 @@ interface StepProps {
   current: SetupStepId | null;
   onToggle: (id: SetupStepId | null) => void;
   children: ReactNode;
+}
+
+/** The four setup steps. Shared by the connections page and first-run setup. */
+export function ConnectionSteps({ model }: { model: ConnectionsModel }) {
+  const { setup } = model;
+  const [open, setOpen] = useState<SetupStepId | null>(null);
+  const current = open ?? setup.nextStep;
+  return (
+    <ol className="steps">
+      <Step
+        id="line"
+        index={1}
+        icon={<MessageCircle size={20} aria-hidden />}
+        tone="line"
+        title="เชื่อม LINE ของร้าน"
+        promise="ให้ผู้ช่วยคุยกับคุณใน LINE"
+        done={Boolean(setup.line)}
+        doneText={setup.line ? "เชื่อม LINE แล้ว" : undefined}
+        current={current}
+        onToggle={setOpen}
+      >
+        <LinePanel model={model} />
+      </Step>
+      <Step
+        id="phone"
+        index={2}
+        icon={<Smartphone size={20} aria-hidden />}
+        tone="line"
+        title="ผูกมือถือของคุณ"
+        promise="มีแค่คุณที่สั่งงานได้"
+        done={setup.phoneLinked}
+        doneText="ผูกมือถือแล้ว"
+        locked={!setup.line}
+        lockedText="เชื่อม LINE ก่อน"
+        current={current}
+        onToggle={setOpen}
+      >
+        <PhonePanel model={model} />
+      </Step>
+      <Step
+        id="google"
+        index={3}
+        icon={<HardDrive size={20} aria-hidden />}
+        tone="drive"
+        title="เชื่อม Google Drive"
+        promise="ให้ผู้ช่วยอ่านและเขียนเอกสาร"
+        done={Boolean(setup.google)}
+        doneText="เชื่อม Google Drive แล้ว"
+        current={current}
+        onToggle={setOpen}
+      >
+        <GooglePanel model={model} />
+      </Step>
+      <Step
+        id="ai"
+        index={4}
+        icon={<KeyRound size={20} aria-hidden />}
+        tone="ai"
+        title="ใส่ AI Key ของคุณ"
+        promise="สมองของผู้ช่วย จ่ายตามที่ใช้จริง"
+        done={Boolean(setup.ai)}
+        doneText={setup.ai ? `ใช้ ${setup.ai.label}` : undefined}
+        current={current}
+        onToggle={setOpen}
+      >
+        <AiPanel model={model} />
+      </Step>
+    </ol>
+  );
 }
 
 function Step(p: StepProps) {

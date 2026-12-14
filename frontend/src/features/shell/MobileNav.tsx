@@ -5,14 +5,14 @@ import { useMoreSheet } from "./useShellData";
 import "./MobileNav.css";
 
 const TABS = [
-  { to: "/chat", label: "แชต", Icon: MessageCircle },
+  { to: "/overview", label: "ภาพรวม", Icon: LayoutDashboard },
   { to: "/activity", label: "กิจกรรม", Icon: Activity },
   { to: "/approvals", label: "รออนุมัติ", Icon: ShieldCheck },
   { to: "/brief", label: "Brief", Icon: CalendarClock },
 ];
 
 const MORE_LINKS = [
-  { to: "/overview", label: "ภาพรวม", hint: "ดูงานล่าสุดและ Brief ของร้าน", Icon: LayoutDashboard },
+  { to: "/chat", label: "แชต", hint: "สั่งงานผู้ช่วยจากหน้าเว็บ", Icon: MessageCircle },
   { to: "/assistants", label: "ผู้ช่วย AI", hint: "สร้างและเปิด/ปิดผู้ช่วย", Icon: Users },
   { to: "/connections", label: "การเชื่อมต่อ", hint: "LINE, Google Drive, AI Key", Icon: Plug },
 ];

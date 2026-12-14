@@ -61,6 +61,7 @@ export function useOverview() {
       setupDone: setup.doneCount,
       setupTotal: setup.total,
       pendingApprovals: approvals.data?.filter((a) => a.status === "pending").length ?? 0,
+      jobsToday: runs.filter((run) => new Date(run.created_at).toDateString() === new Date().toDateString()).length,
     },
     setupComplete: setup.nextStep === null,
     activeAgents,

@@ -1,4 +1,4 @@
-import { ArrowRight, Bot, CalendarClock, ExternalLink, FileText, MessageCircle, Plug, ShieldCheck, type LucideIcon } from "lucide-react";
+import { ArrowRight, Bot, CalendarClock, ExternalLink, FileText, MessageCircle, Plug, ShieldCheck, Zap, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { ErrorNotice, SkeletonList } from "../../components/StateViews";
@@ -61,6 +61,7 @@ export function OverviewPage() {
               note={m.metrics.pendingApprovals === 0 ? "ไม่มีเรื่องค้าง" : undefined}
               warn={m.metrics.pendingApprovals > 0}
             />
+            <Metric to="/activity" Icon={Zap} label="งานวันนี้" value={m.metrics.jobsToday} />
           </section>
 
           <section className="card card-pad ov-brief" aria-labelledby="brief-title">

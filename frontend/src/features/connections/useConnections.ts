@@ -1,3 +1,4 @@
+import { type AiProviderId, aiProvider, isAiProvider } from "./aiProviders";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useResource } from "../../hooks/useResource";
@@ -22,7 +23,7 @@ export function deriveSetup(connections: Connection[] | null): SetupStatus {
   const line = list.find((c) => c.provider === "line" && ok(c));
   const phoneLinked = Boolean(line?.capabilities.includes("owner_linked"));
   const google = list.find((c) => c.provider === "google" && ok(c));
-  const ai = list.find((c) => (c.provider === "gemini" || c.provider === "openai") && ok(c));
+  const ai = list.find((c) => isAiProvider(c.provider) && ok(c));
   const done = [Boolean(line), phoneLinked, Boolean(google), Boolean(ai)];
   const order: SetupStepId[] = ["line", "phone", "google", "ai"];
   const nextIndex = done.findIndex((d) => !d);
@@ -90,12 +91,12 @@ export function useConnections() {
     getBindingCode: () => run("phone", async () => setBindingCode(await flowApi.createBindingCode())),
     confirmPhone: () => run("phone", () => flowApi.confirmPhoneLinked()),
     connectGoogle: () => run("google", () => flowApi.connectGoogle()),
-    connectAi: (provider: "gemini" | "openai", key: string) => {
+    connectAi: (provider: AiProviderId, key: string) => {
       if (!key.trim()) {
         setErrors((e) => ({ ...e, ai: "วาง Key ของคุณก่อน" }));
         return Promise.resolve();
       }
-      return run("ai", () => flowApi.connectAi(provider, key));
+      return run("ai", () => flowApi.connectAi(provider, aiProvider(provider).name, key));
     },
     disconnect: (id: string) => run("disconnect", () => flowApi.disconnect(id)),
   };

@@ -16,7 +16,7 @@ import { flowApi } from "./services/api/flowApi";
 import { ServiceStatus } from "./features/status/ServiceStatus";
 
 /**
- * Where "/" goes. Back from Google sign-in ("/?google=connected|failed") opens the connections page;
+ * Where "/" goes. Back from Google sign-in ("/?google=connected|cancelled") opens the connections page;
  * otherwise owners who haven't finished setup start the guided setup, everyone else sees the overview.
  */
 function Landing() {

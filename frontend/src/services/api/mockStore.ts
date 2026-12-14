@@ -68,7 +68,7 @@ const store: Store = {
         "สรุปภาพรวมธุรกิจจากเอกสารใน Google Drive ให้สั้น และบอกให้ชัดว่าเรื่องไหนที่เจ้าของต้องตัดสินใจ",
       model_connection_id: "",
       model: "gemini-2.5-flash",
-      tool_ids: ["drive.search", "drive.read", "docs.create", "docs.prepare_update"],
+      tool_ids: ["search_drive_files", "read_drive_file", "create_google_document", "prepare_google_update"],
       connection_ids: [],
       active: true,
       version: 1,
@@ -81,7 +81,7 @@ const store: Store = {
         "ติดตามแผนงานและเอกสารโครงการ หาวันที่ที่ไม่ตรงกัน งานที่ล่าช้า และเสนอวิธีแก้ ถามก่อนแก้เอกสารทุกครั้ง",
       model_connection_id: "",
       model: "gemini-2.5-flash",
-      tool_ids: ["drive.search", "drive.read", "docs.create", "docs.prepare_update"],
+      tool_ids: ["search_drive_files", "read_drive_file", "create_google_document", "prepare_google_update"],
       connection_ids: [],
       active: true,
       version: 1,
@@ -93,7 +93,7 @@ const store: Store = {
       instructions: "สรุปยอดขายและใบเสนอราคาจากไฟล์ในโฟลเดอร์ขาย แจ้งลูกค้าที่ควรติดตาม",
       model_connection_id: "",
       model: "gemini-2.5-flash",
-      tool_ids: ["drive.search", "drive.read", "docs.create"],
+      tool_ids: ["search_drive_files", "read_drive_file", "create_google_document"],
       connection_ids: [],
       active: false,
       version: 1,
@@ -297,7 +297,7 @@ export const mockApi = {
     return clone(connection);
   },
 
-  async connectAi(provider: "gemini" | "openai", apiKey: string) {
+  async connectAi(provider: Connection["provider"], label: string, apiKey: string) {
     await wait(1000);
     if (apiKey.trim().length < 12) {
       throw Object.assign(new Error("Key นี้ใช้ไม่ได้ ลองคัดลอก Key ทั้งหมดแล้ววางใหม่อีกครั้ง"), {
@@ -307,12 +307,12 @@ export const mockApi = {
     const connection: Connection = {
       id: nextId("cn"),
       provider,
-      label: provider === "gemini" ? "Google Gemini" : "OpenAI",
+      label,
       status: "connected",
       capabilities: ["model"],
     };
     store.connections = store.connections
-      .filter((c) => c.provider !== "gemini" && c.provider !== "openai")
+      .filter((c) => !c.capabilities.includes("model"))
       .concat(connection);
     return clone(connection);
   },

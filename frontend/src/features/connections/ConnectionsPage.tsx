@@ -1,3 +1,4 @@
+import { AI_PROVIDERS, type AiProviderId, aiProvider, aiProviderReady } from "./aiProviders";
 import {
   Building2,
   Check,
@@ -233,9 +234,9 @@ function SecretField(props: { id: string; label: string; hint?: string; value: s
   );
 }
 
-function SubmitButton(props: { busy: boolean; label: string; busyLabel: string; onClick: () => void }) {
+function SubmitButton(props: { busy: boolean; disabled?: boolean; label: string; busyLabel: string; onClick: () => void }) {
   return (
-    <button type="button" className="btn btn-primary" disabled={props.busy} onClick={props.onClick}>
+    <button type="button" className="btn btn-primary" disabled={props.busy || props.disabled} onClick={props.onClick}>
       {props.busy && <Loader2 size={18} className="spin" aria-hidden />}
       {props.busy ? props.busyLabel : props.label}
     </button>
@@ -385,15 +386,8 @@ function GooglePanel({ model }: { model: ConnectionsModel }) {
   );
 }
 
-const AI_OPTIONS = {
-  gemini: { name: "Google Gemini", keyUrl: "https://aistudio.google.com/app/apikey", where: "Google AI Studio" },
-  openai: { name: "OpenAI (ChatGPT)", keyUrl: "https://platform.openai.com/api-keys", where: "เว็บไซต์ OpenAI" },
-} as const;
-// The backend accepts Gemini keys only for now; OpenAI is offered in demo mode.
-const AI_CHOICES = (Object.keys(AI_OPTIONS) as Array<keyof typeof AI_OPTIONS>).filter((id) => usingMocks || id === "gemini");
-
 function AiPanel({ model }: { model: ConnectionsModel }) {
-  const [provider, setProvider] = useState<"gemini" | "openai">("gemini");
+  const [provider, setProvider] = useState<AiProviderId>("gemini");
   const [key, setKey] = useState("");
   if (model.setup.ai) {
     const id = model.setup.ai.id;
@@ -405,16 +399,18 @@ function AiPanel({ model }: { model: ConnectionsModel }) {
       />
     );
   }
-  const option = AI_OPTIONS[provider];
+  const option = aiProvider(provider);
+  const ready = aiProviderReady(provider);
   return (
     <div className="panel-grid">
       <div className="stack" style={{ gap: 12 }}>
         <fieldset className="choice">
           <legend>คุณใช้ AI ตัวไหน?</legend>
-          {AI_CHOICES.map((id) => (
-            <label key={id} className={`choice-item${provider === id ? " is-selected" : ""}`}>
-              <input type="radio" name="ai" value={id} checked={provider === id} onChange={() => setProvider(id)} />
-              {AI_OPTIONS[id].name}
+          {AI_PROVIDERS.map((p) => (
+            <label key={p.id} className={`choice-item${provider === p.id ? " is-selected" : ""}`}>
+              <input type="radio" name="ai" value={p.id} checked={provider === p.id} onChange={() => setProvider(p.id)} />
+              {p.name}
+              {!aiProviderReady(p.id) && <span className="choice-soon">เร็วๆ นี้</span>}
             </label>
           ))}
         </fieldset>
@@ -430,8 +426,15 @@ function AiPanel({ model }: { model: ConnectionsModel }) {
       </div>
       <div className="stack" style={{ gap: 16 }}>
         <SecretField id="ai-key" label={`Key ของ ${option.name}`} hint="ระบบจะตรวจว่าใช้ได้ก่อนบันทึก" value={key} onChange={setKey} />
+        {!ready && <p className="hint muted">ระบบยังไม่รองรับ {option.name} เลือก Google Gemini ไปก่อนได้</p>}
         {model.errors.ai && <ErrorNotice message={model.errors.ai} />}
-        <SubmitButton busy={model.busy === "ai"} label="ตรวจและบันทึก" busyLabel="กำลังตรวจ Key…" onClick={() => void model.connectAi(provider, key)} />
+        <SubmitButton
+          busy={model.busy === "ai"}
+          disabled={!ready}
+          label="ตรวจและบันทึก"
+          busyLabel="กำลังตรวจ Key…"
+          onClick={() => void model.connectAi(provider, key)}
+        />
       </div>
     </div>
   );

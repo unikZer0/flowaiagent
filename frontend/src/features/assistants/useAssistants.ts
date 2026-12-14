@@ -2,10 +2,10 @@ import { useState } from "react";
 import { useResource } from "../../hooks/useResource";
 import { flowApi } from "../../services/api/flowApi";
 import type { Agent, DepartmentId } from "../../types/api";
+import { aiProvider, isAiProvider } from "../connections/aiProviders";
 import { deriveSetup, type SetupStatus } from "../connections/useConnections";
 import { DEPARTMENTS, type Department, departmentOf } from "../departments/departments";
 
-const DEFAULT_TOOLS = ["drive.search", "drive.read", "docs.create", "docs.prepare_update"];
 
 export interface AssistantDraft {
   name: string;
@@ -16,13 +16,16 @@ export interface AssistantDraft {
 /** Creates an assistant with the grants the backend accepts. Shared with first-run setup. */
 export async function createAssistant(input: AssistantDraft, setup: SetupStatus) {
   if (!setup.ai) throw new Error("ใส่ AI Key ที่หน้าการเชื่อมต่อก่อน");
+  // Grant every tool the backend offers. It lists none until Google Drive is connected,
+  // and tools need exactly one Google connection alongside them.
+  const toolIds = setup.google ? await flowApi.listTools() : [];
   return flowApi.createAgent({
     ...input,
     model_connection_id: setup.ai.id,
-    model: setup.ai.provider === "openai" ? "gpt-4.1-mini" : "gemini-2.5-flash",
-    // The backend accepts Google tools only with exactly one Google Drive connection.
-    tool_ids: setup.google ? DEFAULT_TOOLS : [],
-    connection_ids: setup.google ? [setup.google.id] : [],
+    // Gemini must match GEMINI_MODEL on the backend (VITE_AI_MODEL).
+    model: isAiProvider(setup.ai.provider) ? aiProvider(setup.ai.provider).model : aiProvider("gemini").model,
+    tool_ids: toolIds,
+    connection_ids: toolIds.length > 0 && setup.google ? [setup.google.id] : [],
   });
 }
 

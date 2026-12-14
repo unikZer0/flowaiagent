@@ -2,6 +2,7 @@
 // mocks must be explicitly enabled with VITE_USE_MOCKS=true.
 import type {
   Agent,
+  AiConnectionInput,
   AgentInput,
   Approval,
   BindingCode,
@@ -32,6 +33,30 @@ function rememberDepartment(agentId: string, department: Agent["department"]) {
 }
 
 const idempotent = () => ({ "Idempotency-Key": crypto.randomUUID() });
+
+/** Tool ids the backend accepts on an agent (GET /tools). Used when mocks are on. */
+export const MOCK_TOOL_IDS = ["search_drive_files", "read_drive_file", "create_google_document", "prepare_google_update"];
+
+/**
+ * Lists the backend has not shipped yet answer 404/405. Treat them as empty so the
+ * screens still work against a partial backend, and log once for the developer.
+ */
+const reportedMissing = new Set<string>();
+async function listOrEmpty<T>(path: string): Promise<T[]> {
+  try {
+    return await apiRequest<T[]>(path);
+  } catch (error) {
+    if (error instanceof ApiError && error.code === "NOT_AVAILABLE") {
+      const endpoint = path.split("?")[0];
+      if (!reportedMissing.has(endpoint)) {
+        reportedMissing.add(endpoint);
+        console.info(`[flow] ${endpoint} is not on the backend yet; showing an empty list.`);
+      }
+      return [];
+    }
+    throw error;
+  }
+}
 
 async function fromMock<T>(run: () => Promise<T>): Promise<T> {
   try {
@@ -72,11 +97,17 @@ export const flowApi = {
       method: "POST",
       headers: idempotent(),
       body: {
+        // Not on the backend yet: it accepts only Gemini keys and rejects these fields with 400.
         provider: "line",
         label: "Shop LINE",
         channel_secret: channelSecret,
         channel_access_token: accessToken,
       },
+    }).catch((error: unknown) => {
+      if (error instanceof ApiError && error.status === 400) {
+        throw new ApiError(400, { code: "NOT_AVAILABLE", message: "ระบบยังไม่รองรับการเชื่อม LINE แบบนี้", details: null });
+      }
+      throw error;
     });
     return apiRequest<Connection>(`/connections/${connection.id}/test`, { method: "POST" });
   },
@@ -102,12 +133,12 @@ export const flowApi = {
     return null;
   },
 
-  async connectAi(provider: "gemini" | "openai", apiKey: string): Promise<Connection> {
-    if (usingMocks) return fromMock(() => mockApi.connectAi(provider, apiKey));
+  async connectAi(provider: AiConnectionInput["provider"], label: string, apiKey: string): Promise<Connection> {
+    if (usingMocks) return fromMock(() => mockApi.connectAi(provider, label, apiKey));
     const connection = await apiRequest<Connection>("/connections", {
       method: "POST",
       headers: idempotent(),
-      body: { provider, label: provider === "gemini" ? "Google Gemini" : "OpenAI", api_key: apiKey },
+      body: { provider, label, api_key: apiKey },
     });
     return apiRequest<Connection>(`/connections/${connection.id}/test`, { method: "POST" });
   },
@@ -133,6 +164,13 @@ export const flowApi = {
     return agents.map((agent) => ({ ...agent, department: agent.department ?? departments[agent.id] }));
   },
 
+  /** Tools this company may grant; empty until Google Drive is connected. */
+  async listTools(): Promise<string[]> {
+    if (usingMocks) return MOCK_TOOL_IDS;
+    const tools = await apiRequest<{ id: string }[]>("/tools?limit=100");
+    return tools.map((tool) => tool.id);
+  },
+
   async createAgent(input: AgentInput): Promise<Agent> {
     if (usingMocks) return fromMock(() => mockApi.createAgent(input));
     const { department, ...body } = input;
@@ -152,12 +190,12 @@ export const flowApi = {
 
   listExecutions(): Promise<Execution[]> {
     if (usingMocks) return fromMock(() => mockApi.listExecutions());
-    return apiRequest<Execution[]>("/executions?limit=20");
+    return listOrEmpty<Execution>("/executions?limit=20");
   },
 
   listTasks(): Promise<Task[]> {
     if (usingMocks) return fromMock(() => mockApi.listTasks());
-    return apiRequest<Task[]>("/tasks?limit=100");
+    return listOrEmpty<Task>("/tasks?limit=100");
   },
 
   transitionTask(task: Task, action: TaskAction): Promise<Task> {
@@ -196,7 +234,7 @@ export const flowApi = {
 
   listApprovals(): Promise<Approval[]> {
     if (usingMocks) return fromMock(() => mockApi.listApprovals());
-    return apiRequest<Approval[]>("/approvals?limit=100");
+    return listOrEmpty<Approval>("/approvals?limit=100");
   },
 
   decideApproval(approval: Approval, decision: "approve" | "reject"): Promise<Approval> {

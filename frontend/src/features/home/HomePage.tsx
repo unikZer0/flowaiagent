@@ -1,8 +1,10 @@
+import type { ReactNode } from "react";
 import { ArrowRight, Check, ExternalLink, MessageCircle, Plug, Repeat, ShieldCheck, X } from "lucide-react";
 import { Link } from "react-router-dom";
 import { EXECUTION_STATUS, StatusBadge } from "../../components/StatusBadge";
 import { EmptyState, ErrorNotice, SkeletonJob } from "../../components/StateViews";
 import { ToolIcon } from "../../components/ToolIcon";
+import { documentLink } from "../../services/documentLink";
 import type { Execution, ExecutionStep } from "../../types/api";
 import { DepartmentFilter, DepartmentTag } from "../departments/DepartmentTag";
 import type { Department } from "../departments/departments";
@@ -102,6 +104,7 @@ interface JobPanelProps {
 
 function JobPanel({ execution, department, live, preview }: JobPanelProps) {
   const status = EXECUTION_STATUS[execution.status];
+  const resultUrl = documentLink(execution.result?.url, execution.result_ref);
   return (
     <section className="card job" aria-labelledby="job-title" aria-live="polite">
       <div className="job-main">
@@ -146,7 +149,7 @@ function JobPanel({ execution, department, live, preview }: JobPanelProps) {
           </Link>
         )}
         {execution.status === "completed" && execution.result && (
-          <a className="result" href={execution.result.url} target="_blank" rel="noreferrer">
+          <ResultLink url={resultUrl}>
             <span className="icon-chip drive">
               <ToolIcon tool="docs" size={20} />
             </span>
@@ -154,8 +157,8 @@ function JobPanel({ execution, department, live, preview }: JobPanelProps) {
               <strong>{execution.result.title}</strong>
               <span className="muted">Google Docs · บันทึกใน Drive ของคุณ</span>
             </span>
-            <ExternalLink size={18} aria-hidden style={{ marginLeft: "auto", flex: "none" }} />
-          </a>
+            {resultUrl && <ExternalLink size={18} aria-hidden style={{ marginLeft: "auto", flex: "none" }} />}
+          </ResultLink>
         )}
       </div>
       <aside className="job-line" aria-label="ใน LINE">
@@ -163,6 +166,16 @@ function JobPanel({ execution, department, live, preview }: JobPanelProps) {
         {preview}
       </aside>
     </section>
+  );
+}
+
+/** The finished document. A plain card when there is no real link to open. */
+function ResultLink({ url, children }: { url?: string; children: ReactNode }) {
+  if (!url) return <div className="result result-static">{children}</div>;
+  return (
+    <a className="result" href={url} target="_blank" rel="noreferrer">
+      {children}
+    </a>
   );
 }
 

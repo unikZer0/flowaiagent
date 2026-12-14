@@ -1,0 +1,90 @@
+# Frontend ↔ Backend handoff
+
+What the web app calls, what the backend (`origin/unik` @ `17c06dc`) already has, and what
+the frontend does until the rest ships. Every API call lives in
+`src/services/api/flowApi.ts`. Types are in `src/types/api.ts` (fields marked
+"UI proposal" are not in API contract V1.6 yet).
+
+## Run against the backend
+
+```sh
+cd frontend
+cp .env.example .env.local      # then set VITE_USE_MOCKS=false (or delete the line)
+npm install
+npm run dev                     # /api is forwarded to FLOW_BACKEND_ORIGIN (default http://localhost:8180)
+```
+
+| Variable | Purpose |
+|---|---|
+| `VITE_USE_MOCKS` | `true` = built-in sample data, no backend. Anything else = real API. |
+| `VITE_AI_MODEL` | Model sent when creating an agent with Gemini. **Must equal backend `GEMINI_MODEL`** (default `gemini-2.5-flash`). |
+| `VITE_AI_PROVIDERS` | AI providers the backend accepts, comma list. Default `gemini`. Add `openai,anthropic,deepseek,qwen` as the backend supports them; the UI enables them automatically. |
+| `VITE_DEMO_DOC_URL` | Mock mode only: a real Google Doc that the "เปิดเอกสาร" buttons open. Without it the buttons are hidden. |
+| `FLOW_BACKEND_ORIGIN` | Dev/preview server only: proxy target for `/api`, `/healthz`, `/webhooks`. |
+
+Google OAuth returns to `FRONTEND_BASE_URL + "/?google=connected|cancelled"`. The app
+reads that on `/` and shows the result on the connections page, so `FRONTEND_BASE_URL`
+must be the origin the browser uses for the frontend.
+
+## Endpoints
+
+Responses are read from the `{ success, data }` envelope. A 401 signs the user out.
+A **404/405 without the error envelope** (Echo's default "route not found") is treated as
+"not built yet": list screens show their empty state instead of an error.
+
+| Frontend call | Endpoint | Backend now | Until it exists |
+|---|---|---|---|
+| Sign in | `POST /auth/login` | ✅ | — |
+| Shop name | `GET /companies/current` | ✅ | — |
+| Connections | `GET /connections?limit=100` | ✅ | — |
+| AI key | `POST /connections` `{provider,label,api_key}` → `POST /connections/{id}/test` | ✅ Gemini only | Other providers show "เร็วๆ นี้" (see `VITE_AI_PROVIDERS`) |
+| Google Drive | `POST /connections/oauth/start` `{provider:"google",label}` | ✅ | — |
+| Disconnect | `DELETE /connections/{id}` | ✅ | — |
+| Tools to grant | `GET /tools?limit=100` | ✅ | — |
+| Agents | `GET /agents`, `POST /agents`, `PATCH /agents/{id}/activation` | ✅ | — |
+| LINE OA | `POST /connections` `{provider:"line",label,channel_secret,channel_access_token}` | ❌ (400: only `api_key` accepted) | Shows "ระบบยังไม่รองรับการเชื่อม LINE แบบนี้" |
+| Link owner phone | `POST /line/binding-code` → `{code, expires_at}` | ❌ | Shows "ส่วนนี้ยังไม่เปิดให้ใช้ในระบบ" |
+| Activity | `GET /executions?limit=20` | ❌ | Empty list |
+| Brief / schedules | `GET /tasks?limit=100`, `POST /tasks`, `POST /tasks/{id}/transition` | ❌ | Empty list |
+| Approvals | `GET /approvals?limit=100`, `POST /approvals/{id}/decision` | ❌ | Empty list |
+| Web chat | `POST /agents/{id}/messages` `{text, session_id?}` | ❌ | Shows "ส่วนนี้ยังไม่เปิดให้ใช้ในระบบ" |
+
+### How the frontend creates an agent
+
+Matches `DemoAgents.validate` on the backend:
+
+```json
+{
+  "name": "AI ผู้บริหาร",
+  "instructions": "…",
+  "model_connection_id": "<AI connection id>",
+  "model": "gemini-2.5-flash",
+  "tool_ids": ["search_drive_files", "read_drive_file", "create_google_document", "prepare_google_update"],
+  "connection_ids": ["<Google Drive connection id>"]
+}
+```
+
+- `tool_ids` = whatever `GET /tools` returns (empty until Google Drive is connected).
+- `connection_ids` = the one Google connection, only when `tool_ids` is not empty.
+- No extra fields are sent (the handler uses `DisallowUnknownFields`).
+- Checked against a stand-in server that applies the same rules: accepted.
+
+## Fields the screens can use when the backend adds them
+
+All optional. The UI works without them and gets richer when they appear.
+
+| Object | Field | Used for |
+|---|---|---|
+| Agent | `department`: `ceo\|sales\|project\|finance\|hr\|marketing\|other` | Groups agents by department. **Until then the browser remembers it in localStorage** (`flow.agentDepartments`), so it is lost on another device. Adding it means also allowing it in `AgentInput`. |
+| Execution | `request` (text the owner sent), `channel`: `line\|web\|routine` | Activity title and source |
+| Execution | `steps[]`: `{id, label, detail?, tool, state, at?}` — `tool`: line/drive/docs/ai/schedule/approval, `state`: done/current/waiting/failed | The step-by-step timeline (search Drive → read → write Doc) |
+| Execution | `result`: `{title, url, summary?}` | Result card and "เปิดเอกสาร". If absent, an `https://` `result_ref` is used as the link. `summary` is split on `" · "` into Brief bullet points. |
+| Task | `schedule_text` (e.g. "ทุกวันจันทร์ 8 โมง"), `last_run`: `{at, status}` | Brief list |
+| Approval | `agent_id`, `document`: `{title,url}`, `summary`, `changes[]`: `{section, before, after}`, `requested_at` | Before/after view in the approval inbox |
+
+Notes:
+- The "run in 1 minute" demo button creates a `once` task and then immediately sends
+  `transition {action:"confirm"}`, because new tasks start in `pending_confirmation`.
+- Decisions send `{decision, action_digest, version}`, as the contract requires.
+- The demo token lasts 15 minutes (`DemoTokenLifetime`). A pitch longer than that will be
+  signed out mid-demo; consider a longer lifetime for the demo account.

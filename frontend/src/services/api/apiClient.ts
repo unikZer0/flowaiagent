@@ -93,6 +93,14 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
       clearToken();
       onUnauthorized();
     }
+    // A route the backend does not have yet (Echo answers 404/405 without our envelope).
+    if ((response.status === 404 || response.status === 405) && !payload?.error) {
+      throw new ApiError(response.status, {
+        code: "NOT_AVAILABLE",
+        message: "ส่วนนี้ยังไม่เปิดให้ใช้ในระบบ",
+        details: null,
+      });
+    }
     throw new ApiError(response.status, payload?.error ?? null);
   }
   return payload.data as T;

@@ -193,6 +193,16 @@
   accent-color: var(--accent);
 }
 
+.choice-soon {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink-3);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+
 .more-row {
   display: flex;
   align-items: center;

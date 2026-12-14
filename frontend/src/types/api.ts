@@ -49,7 +49,7 @@ export interface LineConnectionInput {
 }
 
 export interface AiConnectionInput {
-  provider: "gemini" | "openai";
+  provider: "gemini" | "openai" | "anthropic" | "deepseek" | "qwen";
   label: string;
   api_key: string;
 }

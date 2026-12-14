@@ -1,19 +1,10 @@
 import { useResource } from "../../hooks/useResource";
-import { flowApi, usingMocks } from "../../services/api/flowApi";
+import { flowApi } from "../../services/api/flowApi";
+import { documentLink } from "../../services/documentLink";
 import { deriveSetup } from "../connections/useConnections";
 import { type Department, departmentOfAgent } from "../departments/departments";
 
 const briefTime = new Intl.DateTimeFormat("th-TH", { timeZone: "Asia/Bangkok", dateStyle: "medium", timeStyle: "short" });
-
-function documentUrl(value?: string) {
-  if (usingMocks || !value) return undefined;
-  try {
-    const url = new URL(value);
-    return url.protocol === "https:" ? url.href : undefined;
-  } catch {
-    return undefined;
-  }
-}
 
 /** Everything the overview needs, derived from the existing list endpoints. */
 export function useOverview() {
@@ -69,7 +60,7 @@ export function useOverview() {
     latestBrief,
     briefTask,
     briefDepartment: latestBrief ? departmentFor(latestBrief.agent_id) : undefined,
-    briefUrl: documentUrl(latestBrief?.result?.url),
+    briefUrl: documentLink(latestBrief?.result?.url, latestBrief?.result_ref),
     briefPoints: latestBrief?.result?.summary?.split(" · ").filter(Boolean) ?? [],
     nextBriefTime: nextBrief === undefined ? undefined : briefTime.format(nextBrief),
     briefsToConfirm,

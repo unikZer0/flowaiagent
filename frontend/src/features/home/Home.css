@@ -224,7 +224,7 @@
   transition: background-color 150ms var(--ease);
 }
 
-.result:hover {
+a.result:hover {
   background: #dcefe3;
 }
 

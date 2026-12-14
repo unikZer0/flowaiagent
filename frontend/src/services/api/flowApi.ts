@@ -144,7 +144,7 @@ export const flowApi = {
   },
 
   submitMessage(agentId: string, text: string, sessionId?: string): Promise<Execution> {
-    if (usingMocks) throw new ApiError(503, { code: "MOCK_MODE", message: "โหมดตัวอย่างยังไม่ได้ส่งข้อความให้ระบบทำงานจริง", details: null });
+    if (usingMocks) return fromMock(() => mockApi.submitMessage(agentId, text));
     return apiRequest<Execution>(`/agents/${agentId}/messages`, {
       method: "POST",
       headers: idempotent(),
@@ -186,6 +186,11 @@ export const flowApi = {
       headers: { "If-Match": `"${agent.version}"` },
       body: { active },
     });
+  },
+
+  getExecution(id: string): Promise<Execution> {
+    if (usingMocks) return fromMock(() => mockApi.getExecution(id));
+    return apiRequest<Execution>(`/executions/${id}`);
   },
 
   listExecutions(): Promise<Execution[]> {

@@ -246,20 +246,6 @@
   background: transparent;
 }
 
-.chat-message-content.is-demo {
-  color: var(--ink-3);
-  font-size: var(--fs-sm);
-}
-
-.chat-demo-note {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 10px;
-  color: var(--ink-3);
-  font-size: var(--fs-xs);
-}
-
 .chat-execution {
   display: flex;
   align-items: center;
@@ -274,11 +260,6 @@
   gap: 6px;
   font-size: var(--fs-sm);
   font-weight: 600;
-}
-
-.chat-sending {
-  color: var(--ink-3);
-  font-size: var(--fs-sm);
 }
 
 @keyframes chat-arrive {
@@ -330,5 +311,94 @@
 
   .chat-message-content {
     max-width: 86%;
+  }
+}
+
+/* ---------- Assistant at work ---------- */
+
+.chat-avatar {
+  position: relative;
+}
+
+/* A ring breathes around the avatar while the assistant works. */
+.chat-avatar.is-thinking::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border: 2px solid var(--brand);
+  border-radius: 16px;
+  animation: chat-ring 1.8s ease-out infinite;
+}
+
+@keyframes chat-ring {
+  from { opacity: 0.55; scale: 0.92; }
+  to { opacity: 0; scale: 1.25; }
+}
+
+.chat-reply {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.chat-reply p {
+  margin: 0;
+}
+
+.chat-trail {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+}
+
+.chat-trail li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  animation: chat-arrive 260ms var(--ease-out) both;
+}
+
+.chat-trail li > svg {
+  flex: none;
+  color: var(--ink-3);
+}
+
+.chat-trail-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--success);
+  color: #fff;
+}
+
+.chat-result {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1px solid var(--success);
+  border-radius: 14px;
+  background: var(--success-soft);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+a.chat-result:hover {
+  background: #dcefe3;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-avatar.is-thinking::after,
+  .chat-trail li {
+    animation: none;
   }
 }

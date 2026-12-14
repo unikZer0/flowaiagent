@@ -88,3 +88,21 @@ Notes:
 - Decisions send `{decision, action_digest, version}`, as the contract requires.
 - The demo token lasts 15 minutes (`DemoTokenLifetime`). A pitch longer than that will be
   signed out mid-demo; consider a longer lifetime for the demo account.
+
+## "AI is working" feedback
+
+**Web chat** (`/chat`): after `POST /agents/{id}/messages`, the page polls
+`GET /executions/{id}` every 2 s while the status is `queued`, `running` or `verifying`.
+It shows each finished step and the current one with a thinking animation, then the result.
+Without `steps` it still animates, cycling general phases ("กำลังคิด", "กำลังหาข้อมูล"…).
+So `GET /executions/{execution_id}` and `steps[]` are what make this look alive.
+
+**LINE** is the backend's job (the web app cannot draw inside LINE):
+1. On a webhook message, call `POST https://api.line.me/v2/bot/chat/loading/start`
+   with `{"chatId": "<userId>", "loadingSeconds": 60}` (5–60, steps of 5). LINE shows its
+   typing dots in the 1:1 chat. They disappear when the OA sends a message or time runs out.
+   Works in 1:1 chats only, and only while the owner has the chat open.
+2. If the job runs past ~50 s, call it again to extend. Optionally send one short
+   "กำลังค้นเอกสารใน Drive…" message for long jobs; avoid a message per step (push quota).
+3. Finish with the result Flex message (doc link / schedule confirm / approval buttons).
+Docs: https://developers.line.biz/en/docs/messaging-api/use-loading-indicator/

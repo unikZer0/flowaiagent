@@ -434,27 +434,48 @@ export const mockApi = {
 
   /** Demo only: plays a LINE request through the same steps the real agent reports. */
   simulateLineRequest(kind: "report" | "routine" | "approval") {
-    const script = DEMO_SCRIPTS[kind];
-    const execution: Execution = {
-      id: nextId("ex"),
-      agent_id: kind === "report" ? "ag-1" : "ag-2",
-      task_id: null,
-      status: "queued",
-      created_at: new Date().toISOString(),
-      result_ref: null,
-      error_code: null,
-      channel: "line",
-      request: script.request,
-      steps: script.steps.map((step, index) => ({
-        ...step,
-        id: `st-${index}`,
-        state: "waiting",
-      })),
-    };
-    store.executions.unshift(execution);
-    advance(execution, 0, kind);
+    startScript(kind, kind === "report" ? "ag-1" : "ag-2", "line");
+  },
+
+  /** A web chat message runs the Drive → Docs script, so the "thinking" UI can be built without a backend. */
+  async submitMessage(agentId: string, text: string) {
+    await wait(500);
+    const execution = startScript("report", agentId, "web", text);
+    return clone(execution);
+  },
+
+  async getExecution(id: string) {
+    await wait(120);
+    const execution = store.executions.find((e) => e.id === id);
+    if (!execution) throw Object.assign(new Error("ไม่พบงานนี้"), { status: 404 });
+    return clone(execution);
   },
 };
+
+function startScript(kind: "report" | "routine" | "approval", agentId: string, channel: "line" | "web", request?: string) {
+  const script = DEMO_SCRIPTS[kind];
+  const execution: Execution = {
+    id: nextId("ex"),
+    agent_id: agentId,
+    task_id: null,
+    status: "queued",
+    created_at: new Date().toISOString(),
+    result_ref: null,
+    error_code: null,
+    channel,
+    request: request ?? script.request,
+    steps: script.steps.map((step, index) => ({
+      ...step,
+      // A web message did not come from LINE.
+      ...(index === 0 && channel === "web" ? { tool: "ai" as const, label: "ได้รับคำสั่งแล้ว" } : {}),
+      id: `st-${index}`,
+      state: "waiting",
+    })),
+  };
+  store.executions.unshift(execution);
+  advance(execution, 0, kind);
+  return execution;
+}
 
 type ScriptStep = Omit<ExecutionStep, "id" | "state" | "at">;
 

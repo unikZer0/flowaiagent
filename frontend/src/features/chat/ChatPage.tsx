@@ -1,27 +1,23 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, type FormEvent, type ReactNode } from "react";
 import {
+  ArrowRight,
   ArrowUp,
   CalendarClock,
+  Check,
+  ExternalLink,
   FileSearch2,
-  Info,
   ListChecks,
   Workflow,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { ErrorNotice, SkeletonList } from "../../components/StateViews";
-import { StatusBadge, EXECUTION_STATUS } from "../../components/StatusBadge";
-import { useResource } from "../../hooks/useResource";
-import { usingMocks, flowApi } from "../../services/api/flowApi";
+import { EXECUTION_STATUS, StatusBadge } from "../../components/StatusBadge";
+import { Thinking } from "../../components/Thinking";
+import { ToolIcon } from "../../components/ToolIcon";
+import { documentLink } from "../../services/documentLink";
 import type { Execution } from "../../types/api";
+import { isWorking, useChat } from "./useChat";
 import "./Chat.css";
-
-type ChatMessage = {
-  id: string;
-  role: "user" | "flow";
-  text: string;
-  execution?: Execution;
-  demoNotice?: boolean;
-};
 
 const SUGGESTIONS = [
   { text: "สรุปเอกสารโครงการใน Google Drive", Icon: FileSearch2 },
@@ -30,76 +26,20 @@ const SUGGESTIONS = [
 ];
 
 export function ChatPage() {
-  const agentsResource = useResource(() => flowApi.listAgents());
-  const activeAgents = (agentsResource.data ?? []).filter((agent) => agent.active);
-  const [selectedAgentId, setSelectedAgentId] = useState("");
-  const [draft, setDraft] = useState("");
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [sending, setSending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const m = useChat();
   const threadEnd = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
-  const selectedAgent = activeAgents.find((agent) => agent.id === selectedAgentId) ?? activeAgents[0];
-  const hasMessages = messages.length > 0;
+  const hasMessages = m.messages.length > 0;
+  const { activeAgents, selectedAgent, sending, draft } = m;
 
-  useEffect(() => {
-    if (!selectedAgentId && activeAgents[0]) setSelectedAgentId(activeAgents[0].id);
-  }, [activeAgents, selectedAgentId]);
-
+  // Keep the newest progress in view as steps arrive.
   useEffect(() => {
     threadEnd.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [messages]);
-
-  async function send(text = draft) {
-    const clean = text.trim();
-    if (!clean || sending) return;
-    if (!selectedAgent) {
-      setError("ต้องเปิดใช้งาน Agent ก่อน จึงจะเริ่มแชตได้");
-      return;
-    }
-
-    setError(null);
-    setDraft("");
-    setMessages((current) => [...current, { id: crypto.randomUUID(), role: "user", text: clean }]);
-    setSending(true);
-
-    if (usingMocks) {
-      window.setTimeout(() => {
-        setMessages((current) => [
-          ...current,
-          {
-            id: crypto.randomUUID(),
-            role: "flow",
-            text: "ข้อความนี้แสดงในโหมด Frontend เท่านั้น ยังไม่ได้ส่งให้ AI หรือเชื่อมข้อมูลจริง",
-            demoNotice: true,
-          },
-        ]);
-        setSending(false);
-      }, 450);
-      return;
-    }
-
-    try {
-      const execution = await flowApi.submitMessage(selectedAgent.id, clean);
-      setMessages((current) => [
-        ...current,
-        {
-          id: crypto.randomUUID(),
-          role: "flow",
-          text: "รับข้อความแล้ว กำลังดำเนินการ",
-          execution,
-        },
-      ]);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "ส่งข้อความไม่สำเร็จ ลองอีกครั้ง");
-    } finally {
-      setSending(false);
-    }
-  }
+  }, [m.messages, m.executions, sending]);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    void send();
+    void m.send();
   }
 
   return (
@@ -107,26 +47,31 @@ export function ChatPage() {
       <div className="chat-ambient" aria-hidden />
       {hasMessages ? (
         <div className="chat-thread" role="log" aria-label="บทสนทนา" aria-live="polite">
-          {messages.map((message) => (
-            <article key={message.id} className={`chat-message is-${message.role}`}>
-              {message.role === "flow" && (
-                <span className="chat-avatar" aria-hidden>
-                  <Workflow size={17} />
-                </span>
-              )}
-              <div className={`chat-message-content${message.demoNotice ? " is-demo" : ""}`}>
-                <p>{message.text}</p>
-                {message.demoNotice && <span className="chat-demo-note"><Info size={14} aria-hidden /> ตัวอย่างบนหน้าเว็บ</span>}
-                {message.execution && (
-                  <div className="chat-execution">
-                    <StatusBadge info={EXECUTION_STATUS[message.execution.status]} />
-                    <Link to="/activity">ดูความคืบหน้า <ArrowUp size={14} aria-hidden /></Link>
-                  </div>
+          {m.messages.map((message) =>
+            message.role === "user" ? (
+              <article key={message.id} className="chat-message is-user">
+                <div className="chat-message-content">
+                  <p>{message.text}</p>
+                </div>
+              </article>
+            ) : (
+              <FlowMessage
+                key={message.id}
+                working={"executionId" in message && isWorking(m.executions[message.executionId])}
+              >
+                {"error" in message ? (
+                  <ErrorNotice message={message.error} />
+                ) : (
+                  <FlowReply execution={m.executions[message.executionId]} />
                 )}
-              </div>
-            </article>
-          ))}
-          {sending && <p className="chat-sending">กำลังส่ง…</p>}
+              </FlowMessage>
+            ),
+          )}
+          {sending && (
+            <FlowMessage working>
+              <Thinking label="กำลังส่งให้ผู้ช่วย" />
+            </FlowMessage>
+          )}
           <div ref={threadEnd} />
         </div>
       ) : (
@@ -136,28 +81,28 @@ export function ChatPage() {
         </div>
       )}
 
-      {!hasMessages && agentsResource.loading ? (
+      {!hasMessages && m.loadingAgents ? (
         <div className="chat-agent-loading"><SkeletonList rows={1} height={48} /></div>
       ) : null}
 
-      {!hasMessages && !agentsResource.loading && activeAgents.length === 0 && (
+      {!hasMessages && !m.loadingAgents && activeAgents.length === 0 && (
         <p className="chat-no-agent">ยังไม่มี Agent ที่เปิดใช้งาน · <Link to="/assistants">ไปจัดการ Agent</Link></p>
       )}
 
       <div className="chat-compose-wrap">
-        {error && <ErrorNotice message={error} />}
-        {agentsResource.error && <ErrorNotice message={agentsResource.error} onRetry={() => void agentsResource.reload()} />}
+        {m.error && <ErrorNotice message={m.error} />}
+        {m.agentsError && <ErrorNotice message={m.agentsError} onRetry={() => void m.reloadAgents()} />}
         <form className="chat-composer" onSubmit={submit}>
           <textarea
             ref={inputRef}
             rows={1}
             maxLength={20000}
             value={draft}
-            onChange={(event) => setDraft(event.target.value)}
+            onChange={(event) => m.setDraft(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === "Enter" && !event.shiftKey) {
                 event.preventDefault();
-                void send();
+                void m.send();
               }
             }}
             placeholder="พิมพ์คำถามหรือสิ่งที่อยากให้ช่วยทำ…"
@@ -170,7 +115,7 @@ export function ChatPage() {
               <select
                 aria-label="เลือก Agent"
                 value={selectedAgent?.id ?? ""}
-                onChange={(event) => setSelectedAgentId(event.target.value)}
+                onChange={(event) => m.selectAgent(event.target.value)}
                 disabled={activeAgents.length === 0}
               >
                 {activeAgents.length === 0 ? <option value="">ยังไม่มี Agent</option> : null}
@@ -187,7 +132,7 @@ export function ChatPage() {
           <>
             <div className="chat-suggestions" aria-label="ลองเริ่มจากคำสั่งเหล่านี้">
               {SUGGESTIONS.map(({ text, Icon }) => (
-                <button key={text} type="button" onClick={() => { setDraft(text); inputRef.current?.focus(); }}>
+                <button key={text} type="button" onClick={() => { m.setDraft(text); inputRef.current?.focus(); }}>
                   <Icon size={17} aria-hidden />
                   <span>{text}</span>
                 </button>
@@ -197,5 +142,95 @@ export function ChatPage() {
         )}
       </div>
     </section>
+  );
+}
+
+function FlowMessage({ working, children }: { working: boolean; children: ReactNode }) {
+  return (
+    <article className="chat-message is-flow">
+      <span className={`chat-avatar${working ? " is-thinking" : ""}`} aria-hidden>
+        <Workflow size={17} />
+      </span>
+      <div className="chat-message-content">{children}</div>
+    </article>
+  );
+}
+
+/** What the assistant is doing, then what it produced. */
+function FlowReply({ execution }: { execution?: Execution }) {
+  const steps = execution?.steps ?? [];
+  const done = steps.filter((step) => step.state === "done");
+  const trail = done.length > 0 && (
+    <ul className="chat-trail" aria-label="ขั้นตอนที่ทำแล้ว">
+      {done.map((step) => (
+        <li key={step.id}>
+          <span className="chat-trail-mark" aria-hidden>
+            <Check size={12} strokeWidth={3} />
+          </span>
+          <ToolIcon tool={step.tool} size={15} />
+          <span>
+            {step.label}
+            {step.detail && <span className="muted"> · {step.detail}</span>}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+
+  if (!execution || isWorking(execution)) {
+    const current = steps.find((step) => step.state === "current");
+    return (
+      <div className="chat-reply">
+        {trail}
+        <Thinking label={current?.label} />
+      </div>
+    );
+  }
+
+  const url = documentLink(execution.result?.url, execution.result_ref);
+  return (
+    <div className="chat-reply">
+      {trail}
+      {execution.status === "completed" && (
+        <>
+          <p>เสร็จแล้ว{execution.result ? " สรุปไว้ใน Google Docs ให้แล้ว" : ""}</p>
+          {execution.result &&
+            (url ? (
+              <a className="chat-result" href={url} target="_blank" rel="noreferrer">
+                <ToolIcon tool="docs" size={18} />
+                <strong>{execution.result.title}</strong>
+                <ExternalLink size={16} aria-hidden />
+              </a>
+            ) : (
+              <span className="chat-result">
+                <ToolIcon tool="docs" size={18} />
+                <strong>{execution.result.title}</strong>
+              </span>
+            ))}
+        </>
+      )}
+      {execution.status === "waiting_for_approval" && (
+        <>
+          <p>เตรียมการแก้ไขไว้แล้ว จะแก้เอกสารหลังคุณอนุมัติเท่านั้น</p>
+          <Link className="btn btn-primary btn-sm" to="/approvals">
+            ดูสิ่งที่จะแก้ <ArrowRight size={16} aria-hidden />
+          </Link>
+        </>
+      )}
+      {execution.status === "waiting_for_information" && (
+        <>
+          <p>ผู้ช่วยรอให้คุณยืนยันก่อนเริ่ม</p>
+          <Link className="btn btn-primary btn-sm" to="/brief">
+            ไปยืนยัน <ArrowRight size={16} aria-hidden />
+          </Link>
+        </>
+      )}
+      {["failed", "cancelled", "needs_reconciliation"].includes(execution.status) && (
+        <div className="chat-execution">
+          <StatusBadge info={EXECUTION_STATUS[execution.status]} />
+          <Link to="/activity">ดูรายละเอียด</Link>
+        </div>
+      )}
+    </div>
   );
 }

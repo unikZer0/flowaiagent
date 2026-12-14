@@ -3,6 +3,7 @@ import { ArrowRight, Check, ExternalLink, MessageCircle, Plug, Repeat, ShieldChe
 import { Link } from "react-router-dom";
 import { EXECUTION_STATUS, StatusBadge } from "../../components/StatusBadge";
 import { EmptyState, ErrorNotice, SkeletonJob } from "../../components/StateViews";
+import { ThinkingDots } from "../../components/Thinking";
 import { ToolIcon } from "../../components/ToolIcon";
 import { documentLink } from "../../services/documentLink";
 import type { Execution, ExecutionStep } from "../../types/api";
@@ -105,12 +106,14 @@ interface JobPanelProps {
 function JobPanel({ execution, department, live, preview }: JobPanelProps) {
   const status = EXECUTION_STATUS[execution.status];
   const resultUrl = documentLink(execution.result?.url, execution.result_ref);
+  const working = ["queued", "running", "verifying"].includes(execution.status);
   return (
     <section className="card job" aria-labelledby="job-title" aria-live="polite">
       <div className="job-main">
         <div className="job-head">
           <h2 id="job-title" className="job-kicker">
             {live ? "กำลังทำอยู่ตอนนี้" : "งานล่าสุด"}
+            {working && <ThinkingDots />}
           </h2>
           <span className="job-badges">
             {department && <DepartmentTag department={department} />}

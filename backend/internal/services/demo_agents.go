@@ -16,7 +16,7 @@ import (
 var (
 	ErrAgentInput  = errors.New("provide a valid name, instructions, and model connection ID")
 	ErrAgentModel  = errors.New("select the model configured for the Gemini demo")
-	ErrAgentGrants = errors.New("select available tools and one connected Google Drive connection when Google tools are selected")
+	ErrAgentGrants = errors.New("select available tools and a connected account for each tool provider")
 )
 
 type DemoAgentStore interface {
@@ -25,7 +25,7 @@ type DemoAgentStore interface {
 	List(context.Context, string, int, int) ([]models.Agent, int, error)
 	Update(context.Context, string, string, int64, models.AgentInput) (models.Agent, error)
 	Activate(context.Context, string, string, int64, bool, string) (models.Agent, error)
-	HasGoogleConnection(context.Context, string) (bool, error)
+	HasToolConnection(context.Context, string, string) (bool, error)
 }
 
 type DemoAgents struct {
@@ -52,21 +52,22 @@ func (s *DemoAgents) validate(input *models.AgentInput) error {
 	if input.Model != s.model {
 		return ErrAgentModel
 	}
-	if input.ToolIDs == nil || input.ConnectionIDs == nil || len(input.ConnectionIDs) > 1 ||
-		(len(input.ToolIDs) > 0 && len(input.ConnectionIDs) != 1) ||
+	if input.ToolIDs == nil || input.ConnectionIDs == nil || len(input.ConnectionIDs) > 2 ||
+		(len(input.ToolIDs) > 0 && len(input.ConnectionIDs) == 0) ||
 		(!s.googleEnabled && (len(input.ToolIDs) > 0 || len(input.ConnectionIDs) > 0)) {
 		return ErrAgentGrants
 	}
-	if len(input.ConnectionIDs) == 1 {
-		connection, err := uuid.Parse(input.ConnectionIDs[0])
-		if err != nil || len(input.ConnectionIDs[0]) != 36 {
+	for i, id := range input.ConnectionIDs {
+		connection, err := uuid.Parse(id)
+		if err != nil || len(id) != 36 {
 			return ErrAgentGrants
 		}
-		input.ConnectionIDs[0] = connection.String()
+		input.ConnectionIDs[i] = connection.String()
 	}
 	seen := make(map[string]bool, len(input.ToolIDs))
 	for _, tool := range input.ToolIDs {
-		if _, ok := googleCapability(tool); !ok || seen[tool] {
+		_, googleTool := googleCapability(tool)
+		if (!googleTool && !models.IsGmailTool(tool)) || seen[tool] {
 			return ErrAgentGrants
 		}
 		seen[tool] = true
@@ -78,11 +79,30 @@ func (s *DemoAgents) Tools(ctx context.Context, company string) ([]ToolCapabilit
 	if !s.googleEnabled {
 		return []ToolCapability{}, nil
 	}
-	available, err := s.store.HasGoogleConnection(ctx, company)
-	if err != nil || !available {
-		return []ToolCapability{}, err
+	available := []ToolCapability{}
+	for _, entry := range []struct {
+		provider string
+		tools    []ToolCapability
+	}{{"google", googleCapabilities}, {"gmail", gmailCapabilities}} {
+		connected, err := s.store.HasToolConnection(ctx, company, entry.provider)
+		if err != nil {
+			return nil, err
+		}
+		if connected {
+			if entry.provider == "gmail" {
+				drive, err := s.store.HasToolConnection(ctx, company, "google")
+				if err != nil {
+					return nil, err
+				}
+				if !drive {
+					available = append(available, entry.tools[:2]...)
+					continue
+				}
+			}
+			available = append(available, entry.tools...)
+		}
 	}
-	return googleCapabilities, nil
+	return available, nil
 }
 
 func (s *DemoAgents) Create(ctx context.Context, company, key string, input models.AgentInput) (models.Agent, error) {

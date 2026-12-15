@@ -73,7 +73,34 @@ func (r DemoAuth) ByEmail(ctx context.Context, email string) (DemoMember, error)
 }
 
 func (r DemoAuth) ByID(ctx context.Context, id string) (DemoMember, error) {
-	return scanDemoMember(r.DB.QueryRow(ctx, demoMemberQuery+" WHERE m.id = $1 AND m.email = $2", id, r.Email))
+	return scanDemoMember(r.DB.QueryRow(ctx, demoMemberQuery+" WHERE m.id = $1 AND (m.email = $2 OR EXISTS (SELECT 1 FROM demo_line_identities WHERE member_id = m.id))", id, r.Email))
+}
+
+func (r DemoAuth) ProvisionLineIdentity(ctx context.Context, channel, subject, timezone string, entitled bool) (DemoMember, error) {
+	var member DemoMember
+	err := pgx.BeginFunc(ctx, r.DB, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", "flow:line-identity:"+channel+":"+subject); err != nil {
+			return err
+		}
+		var id string
+		err := tx.QueryRow(ctx, "SELECT member_id FROM demo_line_identities WHERE channel_id=$1 AND line_subject=$2", channel, subject).Scan(&id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			var company string
+			if err := tx.QueryRow(ctx, "INSERT INTO demo_companies (name,timezone,entitled) VALUES ('My Flow Workspace',$1,$2) RETURNING id", timezone, entitled).Scan(&company); err != nil {
+				return err
+			}
+			if err := tx.QueryRow(ctx, "INSERT INTO demo_members (password_hash,company_id) VALUES ('',$1) RETURNING id", company).Scan(&id); err != nil {
+				return err
+			}
+			_, err = tx.Exec(ctx, "INSERT INTO demo_line_identities (channel_id,line_subject,member_id) VALUES ($1,$2,$3)", channel, subject, id)
+		}
+		if err != nil {
+			return err
+		}
+		member, err = scanDemoMember(tx.QueryRow(ctx, demoMemberQuery+" WHERE m.id=$1", id))
+		return err
+	})
+	return member, err
 }
 
 func scanDemoMember(row pgx.Row) (DemoMember, error) {

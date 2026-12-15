@@ -1,5 +1,14 @@
 package models
 
+const (
+	SearchGmailMessages = "search_gmail_messages"
+	ReadGmailMessage    = "read_gmail_message"
+)
+
+func IsGmailTool(id string) bool {
+	return id == SearchGmailMessages || id == ReadGmailMessage || id == SendGmailMessage
+}
+
 type AgentInput struct {
 	Name              string   `json:"name"`
 	Instructions      string   `json:"instructions"`

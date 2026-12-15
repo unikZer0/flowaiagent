@@ -33,6 +33,7 @@ type Connection struct {
 }
 
 type DemoConnectionStore interface {
+	ConnectedGeminiCredential(context.Context, string, string) ([]byte, error)
 	Create(context.Context, string, string, string, string, []byte, []byte) (repositories.DemoConnection, error)
 	List(context.Context, string, int, int) ([]repositories.DemoConnection, int, error)
 	Credential(context.Context, string, string) ([]byte, error)
@@ -70,13 +71,15 @@ func NewDemoConnections(store DemoConnectionStore, key []byte, model string) (*D
 		if err != nil {
 			return false, ErrConnectionUnavailable
 		}
-		result, err := client.Models.Get(ctx, model, nil)
-		if err == nil && result != nil {
+		result, err := client.Models.GenerateContent(ctx, model,
+			[]*genai.Content{genai.NewContentFromText("Reply with OK.", genai.RoleUser)},
+			&genai.GenerateContentConfig{MaxOutputTokens: 64})
+		if err == nil && result != nil && len(result.Candidates) > 0 {
 			return true, nil
 		}
 		var providerError genai.APIError
 		if errors.As(err, &providerError) {
-			if providerError.Code == 401 || providerError.Code == 403 {
+			if providerError.Code == 401 || providerError.Code == 403 || providerError.Code == 404 {
 				return false, nil
 			}
 			for _, detail := range providerError.Details {
@@ -142,6 +145,14 @@ func (s *DemoConnections) Revoke(ctx context.Context, company, id string) error 
 	return s.store.Revoke(ctx, company, id)
 }
 
+func (s *DemoConnections) runtimeKey(ctx context.Context, company, id string) ([]byte, error) {
+	credential, err := s.store.ConnectedGeminiCredential(ctx, company, id)
+	if err != nil {
+		return nil, err
+	}
+	return s.credentials.Open(nil, nil, credential, []byte(company+":"+id))
+}
+
 func connectionMetadata(entry repositories.DemoConnection) Connection {
 	provider := entry.Provider
 	if provider == "" {
@@ -151,6 +162,10 @@ func connectionMetadata(entry repositories.DemoConnection) Connection {
 	if entry.Status == "connected" {
 		if provider == "google" {
 			capabilities = append(capabilities, "drive.search", "drive.read", "docs.create", "docs.prepare_update")
+		} else if provider == "line" {
+			capabilities = append(capabilities, "line.message")
+		} else if provider == "gmail" {
+			capabilities = append(capabilities, "gmail.read", "gmail.write")
 		} else {
 			capabilities = append(capabilities, "model")
 		}

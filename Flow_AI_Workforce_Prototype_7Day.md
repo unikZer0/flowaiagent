@@ -39,7 +39,8 @@ Do not assume those specifications describe implemented code. Inspect actual sou
 | Context | RAM for active run, Redis TTL for chat/queued input; durable refs in Drive | Follow-up context without permanent data copy |
 | UI | Landing/pitch (optional), My Agents, Agent setup, Connections, Tasks/Activity and approval view | Minimal complete user journey |
 | Logs | Redacted structured metadata, bounded retention, cleanup | Inspect result without sensitive logs |
-| Not now | Full admin CMS, live billing, 5-model compatibility, Gmail/Calendar/Sheets, Microsoft, Odoo, document format suite, production tenancy onboarding | Full product remains on V1.6 roadmap |
+| Gmail extension | Customer-authorized full Gmail mailbox access in web chat and LINE | OAuth, read tools, and approval-gated new outbound email implemented. Other mailbox changes are pending. |
+| Not now | Full admin CMS, live billing, 5-model compatibility, full Calendar integration, Sheets, Microsoft, Odoo, document format suite, production tenancy onboarding | Full product remains on V1.6 roadmap |
 
 No MCP, generic external API builder, browser/RPA, web search, arbitrary code execution or business-data deletion. No hardcoded workflows, package prices, role-specific engines, prompts tied to demo file IDs, or fake success. Demo fixture data is allowed and must be labeled, loaded from configuration/migrations/test fixtures rather than buried in business logic. Demo mode must never grant access in production. Do not market simulated billing as real payment.
 
@@ -163,8 +164,19 @@ From the browser that will complete consent, send authenticated `POST /api/v1/co
 
 ### PR04 — General-purpose working agent and LINE (Day 4)
 - Integrate submitMessage → durable execution ID → worker → authorized tools → verified output. Queue message text only temporarily; if missing after expiry, request input again. Use bounded model/tool calls and safe cancellation. No scenario branching.
-- Wire LINE webhook using raw signature validation, event ID deduplication, one-time binding code from authenticated web user and a selected default agent (explicit customer choice, not model-guessed routing). Acknowledge promptly after safe acceptance; send asynchronous result via push. Handle provider quota/failure.
+- Wire LINE webhook using raw signature validation and event ID deduplication. Use the LINE Messaging API account-linking flow with a single-use nonce, an authenticated Flow member, and a worker selected by that member. Acknowledge promptly after safe acceptance; send asynchronous result via push. Handle provider quota/failure.
 - Gate: web and bound LINE user can submit different unseen goals; AI finds files and creates output. Duplicate LINE event results in one run. Invalid signature/unbound user rejected. No claim of completion without source verification.
+
+#### PR04 extension — Full Gmail mailbox access
+
+Gmail OAuth, mailbox assignment, search, and message reading are implemented. New outbound messages use the Gmail-specific PR06 approval path. LINE presents the exact message and accepts approval or rejection through a signed postback tied to the bound user. The web chat also supports review. Replying, forwarding, and other mailbox changes remain pending.
+
+- Offer one Google sign-in that collects Drive, Docs, and Gmail consent together. Keep separate tenant-scoped records internally. With one active worker, assign the connections and approved read and creation tools during consent. When multiple workers are active, let the signed-in user select a worker.
+
+- Offer a separate Gmail connection with explicit customer consent for the full mailbox scope (`https://mail.google.com/`), which includes permanent deletion. Store OAuth credentials encrypted and scope the connection to the customer. Require a connected mailbox and explicit worker tool grants. Verify the Google OAuth app's restricted-scope requirements before release. [Gmail OAuth scopes](https://developers.google.com/workspace/gmail/api/auth/scopes)
+- Support bounded search and message reads for requests such as “Summarize today’s emails” in web chat and LINE. Return the requested summary and links to the source messages. Treat email content as untrusted source material.
+- Cover drafting and editing drafts, sending, replying, forwarding, marking read or unread, managing labels, archiving, moving messages to or from trash, and permanently deleting messages. Require the PR06 exact-action approval flow before mailbox changes. Show the proposed action and affected messages. For outbound mail, show the recipients, subject, and content. Identify permanent deletion explicitly during approval.
+- Extension gate: a customer can connect their mailbox, request today’s summary in web chat and LINE, and open the source links. Approved mailbox changes apply once and return a verified result. Rejected, expired, or replayed approvals leave the mailbox intact. Revoked access or an attempt to use another customer’s connection blocks Gmail tools.
 
 ### PR05 — Recurring assignments and temporary context (Day 5)
 - Parse schedule through model into typed proposal; validate in service, let user confirm timezone/next run, persist assignment after confirmation. Five-field cron for recurrence, UTC timestamps, IANA timezone. Once and recurring only when durable customer storage available.
@@ -173,6 +185,7 @@ From the browser that will complete consent, send authenticated `POST /api/v1/co
 - Gate: schedule confirmation, three accelerated real scheduler occurrences, restart recovery, no duplicate occurrence, pause stops runs, unpaid/expired blocks scheduler, context expiry does not remove confirmed assignments.
 
 ### PR06 — Human approval and verified write (Day 6)
+- Calendar add-on approved for the demo. Request Calendar consent in the existing Google Workspace sign-in. Propose one timed event on the primary Calendar with explicit guests, use web or LINE approval, and verify the created event before reporting success.
 - Add approval UI and LINE postback. Store exact proposal in restricted customer Drive, with canonical digest/version and expiry in PostgreSQL. Bind approver identity and opaque single-use postback token. Show proposal before approving.
 - Stop run without retaining an active goroutine; decision atomically consumed, approved payload retrieved and validated, subscription/tool/connection/approver and document revision checked again before external write. Changes require new approval. Reject/expiry does not write. Use revision precondition when supported; ambiguous external writes need reconciliation, never blind retry.
 - Gate: authorized approval performs exact document update and verifies content; deny wrong approver, changed digest, duplicate/expired approval, changed document revision, revoked connection or expired plan. Restart while waiting works. Fallback web approval acceptable only if reported as such; do not skip approval.
@@ -207,7 +220,7 @@ Paths below extracted from `Flow_AI_Workforce_API.yml`; use actual schemas, secu
 | PR04 | GET | `/api/v1/executions/{execution_id}` | `getExecution` |
 | PR04 | POST | `/api/v1/executions/{execution_id}/messages` | `provideInformation` |
 | PR04 | POST | `/api/v1/executions/{execution_id}/cancel` | `cancelExecution` |
-| PR04 | POST | `/api/v1/line/binding-code` | `createLineBindingCode` |
+| PR04 | POST | `/api/v1/line/connect` | `connectLineAccount` |
 | PR04 | POST | `/webhooks/line/{connection_id}` | `receiveLineWebhook` |
 | PR05 | GET | `/api/v1/tasks` | `listTasks` |
 | PR05 | POST | `/api/v1/tasks` | `createTask` |
@@ -319,7 +332,7 @@ Verify whether the shared client already appends `/api/v1`; avoid duplicate pref
 | Demo company/member/entitlement/tool grants | Dev/PM fixture | Database migration/seed or approved provisioning utility | D1–2 |
 | Timezone, demo schedule, agent role | Customer | Web/LINE configuration | D2–5 |
 
-No global `OPENAI_API_KEY`, `GEMINI_API_KEY`, `LINE_CHANNEL_SECRET` or `LINE_CHANNEL_ACCESS_TOKEN` required for customer execution if all are provided through customer connections. If the actual ADK adapter requires global environment variables, verify per-instance credential injection or choose an adapter that supports tenant isolation; never mutate process-wide env per request. No Odoo, Microsoft, Gmail, payment gateway or Vertex AI credentials required for the agreed prototype. No Google Cloud runtime billing required merely for self-hosting ADK; model API usage may be billed by provider.
+No global `OPENAI_API_KEY`, `GEMINI_API_KEY`, `LINE_CHANNEL_SECRET` or `LINE_CHANNEL_ACCESS_TOKEN` required for customer execution if all are provided through customer connections. If the actual ADK adapter requires global environment variables, verify per-instance credential injection or choose an adapter that supports tenant isolation; never mutate process-wide env per request. The Gmail extension uses customer OAuth consent for mailbox access. Odoo, Microsoft, payment gateway and Vertex AI credentials remain outside the prototype. No Google Cloud runtime billing required merely for self-hosting ADK; model API usage may be billed by provider.
 
 ### 8.4 Setup checklist
 - [ ] Dev has repo, Go/Node versions from manifests, Docker/PostgreSQL/Redis and a test server.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 
 	"flow-ai-workforce/backend/internal/repositories"
 	"flow-ai-workforce/backend/internal/services"
@@ -27,6 +28,10 @@ func (h GoogleOAuth) Start(c echo.Context) error {
 	}
 	if !readAgentJSON(c, &input) {
 		return demoError(c, http.StatusBadRequest, "INVALID_REQUEST", "Provide a Google connection label as JSON.")
+	}
+	origin := h.Service.CallbackOrigin()
+	if (input.AgentID != "" || input.Provider == "gmail") && !strings.EqualFold(c.Request().Host, origin.Host) {
+		return demoError(c, http.StatusBadRequest, "GOOGLE_OAUTH_ORIGIN", "Open "+origin.String()+" in this browser to connect Google Drive.")
 	}
 	authorization, err := h.Service.Start(c.Request().Context(), demoBearer(c), input.Provider, input.Label, input.GoogleDriveSelection)
 	if err != nil {
@@ -56,7 +61,7 @@ func (h GoogleOAuth) Callback(c echo.Context) error {
 	if err != nil {
 		return googleOAuthError(c, err)
 	}
-	return c.Redirect(http.StatusSeeOther, h.Service.ReturnURL(ok))
+	return c.Redirect(http.StatusSeeOther, h.Service.ReturnURL(c.Param("provider"), ok))
 }
 
 func (h GoogleOAuth) setCookie(c echo.Context, state, value string, maxAge int) {
@@ -72,13 +77,15 @@ func googleOAuthError(c echo.Context, err error) error {
 		}})
 	}
 	switch {
+	case errors.Is(err, services.ErrGoogleWorkerChanged):
+		return demoError(c, http.StatusConflict, "AGENT_CHANGED", err.Error())
 	case errors.Is(err, services.ErrGoogleInput), errors.Is(err, services.ErrGoogleDriveAccess):
 		return demoError(c, http.StatusBadRequest, "INVALID_REQUEST", err.Error())
 	case errors.Is(err, services.ErrGoogleState):
 		return demoError(c, http.StatusBadRequest, "INVALID_OAUTH_STATE", err.Error())
 	case errors.Is(err, services.ErrGoogleBrowser):
 		return demoError(c, http.StatusBadRequest, "GOOGLE_OAUTH_COOKIE_MISSING", err.Error())
-	case errors.Is(err, services.ErrGoogleScope), errors.Is(err, services.ErrGoogleFolder),
+	case errors.Is(err, services.ErrGoogleScope), errors.Is(err, services.ErrGmailConnection), errors.Is(err, services.ErrGmailScope), errors.Is(err, services.ErrGmailDisabled), errors.Is(err, services.ErrGoogleFolder),
 		errors.Is(err, services.ErrGoogleInputFolder), errors.Is(err, services.ErrGoogleOutputFolder),
 		errors.Is(err, services.ErrGoogleDriveDisabled):
 		return demoError(c, http.StatusUnprocessableEntity, "GOOGLE_ACCESS_REQUIRED", err.Error())

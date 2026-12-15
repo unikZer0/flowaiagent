@@ -15,6 +15,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"flow-ai-workforce/backend/internal/repositories"
+
 	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
 )
@@ -22,18 +24,21 @@ import (
 const (
 	GoogleOAuthStateTTL = 10 * time.Minute
 	GoogleCallbackPath  = "/api/v1/connections/oauth/google/callback"
+	GmailCallbackPath   = "/api/v1/connections/oauth/gmail/callback"
+	gmailFullScope      = "https://mail.google.com/"
 	googleReadScope     = "https://www.googleapis.com/auth/drive.readonly"
 	googleWriteScope    = "https://www.googleapis.com/auth/drive.file"
 )
 
 var (
-	ErrGoogleInput       = errors.New("provide provider google and a connection label")
-	ErrGoogleDriveAccess = errors.New("select folder with a valid input folder ID, or all_drive without an input folder ID")
-	ErrGoogleState       = errors.New("Google authorization expired or was already used; start a new Google connection")
-	ErrGoogleBrowser     = errors.New("Google authorization cookie is missing; start again from localhost in the same browser tab")
-	ErrGoogleScope       = errors.New("authorize the required Google Drive read and file permissions")
-	ErrGoogleUnavailable = errors.New("Google could not complete the request")
-	ErrGoogleFolder      = errors.New("the configured Google Drive folder is unavailable or lacks permission")
+	ErrGoogleInput         = errors.New("provide provider google and a connection label")
+	ErrGoogleDriveAccess   = errors.New("select folder with a valid input folder ID, or all_drive without an input folder ID")
+	ErrGoogleState         = errors.New("Google authorization expired or was already used; start a new Google connection")
+	ErrGoogleBrowser       = errors.New("Google authorization cookie is missing; start again from localhost in the same browser tab")
+	ErrGoogleScope         = errors.New("authorize the required Google Drive read and file permissions")
+	ErrGoogleUnavailable   = errors.New("Google could not complete the request")
+	ErrGoogleFolder        = errors.New("the configured Google Drive folder is unavailable or lacks permission")
+	ErrGoogleWorkerChanged = errors.New("the selected worker changed or has no Google tools; select the worker and try again")
 )
 
 type GoogleConfig struct {
@@ -43,8 +48,15 @@ type GoogleConfig struct {
 
 type GoogleConnectionStore interface {
 	SaveGoogle(context.Context, string, string, string, []byte) error
+	SaveGoogleForAgent(context.Context, string, string, string, []byte, string, int64) error
 	GoogleCredential(context.Context, string, string, bool) ([]byte, error)
 	Revoke(context.Context, string, string) error
+}
+
+type gmailConnectionStore interface {
+	SaveGmail(context.Context, string, string, string, []byte) error
+	GmailCredential(context.Context, string, string, bool) ([]byte, error)
+	GmailMetadata(context.Context, string, string) (repositories.DemoConnection, error)
 }
 
 type googleStateStore interface {
@@ -81,12 +93,15 @@ func (r redisGoogleStates) Take(ctx context.Context, state string) ([]byte, erro
 
 type googleState struct {
 	Member, Company, Label, Verifier string
+	Provider                         string
 	Selection                        GoogleDriveSelection
 }
 
 type GoogleDriveSelection struct {
-	Access   string `json:"drive_access"`
-	FolderID string `json:"input_folder_id"`
+	Access       string `json:"drive_access"`
+	FolderID     string `json:"input_folder_id"`
+	AgentID      string `json:"agent_id,omitempty"`
+	AgentVersion int64  `json:"agent_version,omitempty"`
 }
 
 const (
@@ -99,6 +114,8 @@ type GoogleAuthorization struct{ URL, State, Browser string }
 type googleCredential struct {
 	RefreshToken, InputFolder, OutputFolder string
 	DriveAccess                             string
+	SharedGrant                             bool
+	CalendarGrant                           bool
 }
 
 func (c googleCredential) allDrive() bool { return c.DriveAccess == googleAllDriveAccess }
@@ -129,9 +146,13 @@ func NewGoogleOAuth(auth *DemoAuth, store GoogleConnectionStore, cache *redis.Cl
 		return nil, err
 	}
 	return &GoogleOAuth{auth: auth, store: store, states: redisGoogleStates{cache}, config: cfg, cipher: sealer,
-		client: &http.Client{Timeout: 12 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error {
-			return http.ErrUseLastResponse
-		}}}, nil
+		client: newGoogleHTTPClient()}, nil
+}
+
+func newGoogleHTTPClient() *http.Client {
+	return &http.Client{Timeout: 12 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}}
 }
 
 func googleWebURL(u *url.URL) bool {
@@ -143,12 +164,24 @@ func (g *GoogleOAuth) SecureCookie() bool {
 	return strings.HasPrefix(g.config.RedirectURI, "https://")
 }
 
-func (g *GoogleOAuth) ReturnURL(connected bool) string {
+func (g *GoogleOAuth) CallbackOrigin() *url.URL {
+	callback, _ := url.Parse(g.config.RedirectURI)
+	return &url.URL{Scheme: callback.Scheme, Host: callback.Host}
+}
+
+func (g *GoogleOAuth) ReturnURL(provider string, connected bool) string {
 	status := "cancelled"
 	if connected {
 		status = "connected"
 	}
-	return strings.TrimSuffix(g.config.FrontendOrigin, "/") + "/?google=" + status
+	return strings.TrimSuffix(g.config.FrontendOrigin, "/") + "/?" + provider + "=" + status
+}
+
+func (g *GoogleOAuth) redirectURI(provider string) string {
+	if provider == "gmail" {
+		return g.CallbackOrigin().String() + GmailCallbackPath
+	}
+	return g.config.RedirectURI
 }
 
 func (g *GoogleOAuth) Start(ctx context.Context, bearer, provider, label string, selection GoogleDriveSelection) (GoogleAuthorization, error) {
@@ -157,17 +190,25 @@ func (g *GoogleOAuth) Start(ctx context.Context, bearer, provider, label string,
 		return GoogleAuthorization{}, err
 	}
 	label = strings.TrimSpace(label)
-	if provider != "google" || label == "" || utf8.RuneCountInString(label) > 200 || strings.ContainsRune(label, 0) {
+	if (provider != "google" && provider != "gmail") || label == "" || utf8.RuneCountInString(label) > 200 || strings.ContainsRune(label, 0) {
 		return GoogleAuthorization{}, ErrGoogleInput
 	}
-	selection, err = g.driveSelection(selection)
-	if err != nil {
-		return GoogleAuthorization{}, err
+	scope := googleReadScope + " " + googleWriteScope
+	if provider == "gmail" {
+		if _, ok := g.store.(gmailConnectionStore); !ok || (selection != GoogleDriveSelection{}) {
+			return GoogleAuthorization{}, ErrGoogleInput
+		}
+		scope = gmailFullScope
+	} else {
+		selection, err = g.driveSelection(selection)
+		if err != nil {
+			return GoogleAuthorization{}, err
+		}
 	}
 	state, browser, verifier := googleNonce(), googleNonce(), googleNonce()
 	payload, err := json.Marshal(googleState{
 		Member: member.ID, Company: member.Company.ID, Label: label,
-		Verifier: verifier, Selection: selection,
+		Verifier: verifier, Selection: selection, Provider: provider,
 	})
 	if err != nil {
 		return GoogleAuthorization{}, err
@@ -176,8 +217,8 @@ func (g *GoogleOAuth) Start(ctx context.Context, bearer, provider, label string,
 		return GoogleAuthorization{}, err
 	}
 	params := url.Values{
-		"client_id": {g.config.ClientID}, "redirect_uri": {g.config.RedirectURI},
-		"response_type": {"code"}, "scope": {googleReadScope + " " + googleWriteScope},
+		"client_id": {g.config.ClientID}, "redirect_uri": {g.redirectURI(provider)},
+		"response_type": {"code"}, "scope": {scope},
 		"state": {state}, "access_type": {"offline"}, "prompt": {"consent"},
 		"code_challenge": {googleHash(verifier)}, "code_challenge_method": {"S256"},
 	}
@@ -187,6 +228,13 @@ func (g *GoogleOAuth) Start(ctx context.Context, bearer, provider, label string,
 }
 
 func (g *GoogleOAuth) driveSelection(selection GoogleDriveSelection) (GoogleDriveSelection, error) {
+	if selection.AgentID != "" || selection.AgentVersion != 0 {
+		id, err := uuid.Parse(selection.AgentID)
+		if selection.Access != googleAllDriveAccess || err != nil || len(selection.AgentID) != 36 || selection.AgentVersion < 1 {
+			return GoogleDriveSelection{}, ErrGoogleDriveAccess
+		}
+		selection.AgentID = id.String()
+	}
 	switch selection.Access {
 	case "", googleFolderAccess:
 		selection.Access = googleFolderAccess
@@ -207,7 +255,7 @@ func (g *GoogleOAuth) driveSelection(selection GoogleDriveSelection) (GoogleDriv
 }
 
 func (g *GoogleOAuth) Callback(ctx context.Context, provider, state, browser, code string, denied bool) (bool, error) {
-	if provider != "google" || !ValidGoogleOAuthState(state) {
+	if (provider != "google" && provider != "gmail") || !ValidGoogleOAuthState(state) {
 		return false, ErrGoogleState
 	}
 	if !ValidGoogleOAuthState(browser) {
@@ -219,6 +267,12 @@ func (g *GoogleOAuth) Callback(ctx context.Context, provider, state, browser, co
 	}
 	var pending googleState
 	if err := json.Unmarshal(raw, &pending); err != nil {
+		return false, ErrGoogleState
+	}
+	if pending.Provider == "" {
+		pending.Provider = "google"
+	}
+	if pending.Provider != provider {
 		return false, ErrGoogleState
 	}
 	member, err := g.auth.activeMember(ctx, pending.Member, true)
@@ -238,12 +292,18 @@ func (g *GoogleOAuth) Callback(ctx context.Context, provider, state, browser, co
 	defer cancel()
 	token, err := g.token(ctx, url.Values{
 		"grant_type": {"authorization_code"}, "code": {code},
-		"redirect_uri": {g.config.RedirectURI}, "code_verifier": {pending.Verifier},
+		"redirect_uri": {g.redirectURI(provider)}, "code_verifier": {pending.Verifier},
 	})
 	if err != nil {
 		return false, err
 	}
 	scopes := strings.Fields(token.Scope)
+	if provider == "gmail" {
+		if token.RefreshToken == "" || !containsGoogleScope(scopes, gmailFullScope) {
+			return false, ErrGmailScope
+		}
+		return g.saveGmail(ctx, pending, token)
+	}
 	if token.RefreshToken == "" || !containsGoogleScope(scopes, googleReadScope) || !containsGoogleScope(scopes, googleWriteScope) {
 		return false, ErrGoogleScope
 	}
@@ -269,6 +329,13 @@ func (g *GoogleOAuth) Callback(ctx context.Context, provider, state, browser, co
 	}
 	defer clear(data)
 	sealed := g.cipher.Seal(nil, nil, data, googleAAD(pending.Company, id))
+	if selection.AgentID != "" {
+		err := g.store.SaveGoogleForAgent(ctx, pending.Company, id, pending.Label, sealed, selection.AgentID, selection.AgentVersion)
+		if errors.Is(err, repositories.ErrAgentVersion) {
+			return false, ErrGoogleWorkerChanged
+		}
+		return err == nil, err
+	}
 	if err := g.store.SaveGoogle(ctx, pending.Company, id, pending.Label, sealed); err != nil {
 		return false, err
 	}
@@ -290,6 +357,24 @@ func (g *GoogleOAuth) getCredential(ctx context.Context, company, id string, ent
 	return result, err
 }
 
+// DriveAccess reports the saved read boundary without returning credentials.
+func (g *GoogleOAuth) DriveAccess(ctx context.Context, company, id string) (string, error) {
+	access, _, err := g.WorkerGoogleAccess(ctx, company, id)
+	return access, err
+}
+
+func (g *GoogleOAuth) WorkerGoogleAccess(ctx context.Context, company, id string) (string, bool, error) {
+	credential, err := g.getCredential(ctx, company, id, false)
+	if err != nil {
+		return "", false, err
+	}
+	access := googleFolderAccess
+	if credential.allDrive() {
+		access = googleAllDriveAccess
+	}
+	return access, credential.SharedGrant && credential.CalendarGrant, nil
+}
+
 func (g *GoogleOAuth) Revoke(ctx context.Context, company, id string) error {
 	credential, err := g.getCredential(ctx, company, id, false)
 	if err != nil {
@@ -298,6 +383,9 @@ func (g *GoogleOAuth) Revoke(ctx context.Context, company, id string) error {
 	}
 	if err := g.store.Revoke(ctx, company, id); err != nil {
 		return err
+	}
+	if credential.SharedGrant {
+		return nil
 	}
 	form := url.Values{"token": {credential.RefreshToken}}
 	_, err = g.request(ctx, http.MethodPost, "https://oauth2.googleapis.com/revoke", "", "application/x-www-form-urlencoded",

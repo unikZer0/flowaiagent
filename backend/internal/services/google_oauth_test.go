@@ -51,6 +51,10 @@ func (r *googleTestConnection) SaveGoogle(_ context.Context, company, id, _ stri
 	return nil
 }
 
+func (r *googleTestConnection) SaveGoogleForAgent(ctx context.Context, company, id, label string, value []byte, _ string, _ int64) error {
+	return r.SaveGoogle(ctx, company, id, label, value)
+}
+
 func (r *googleTestConnection) GoogleCredential(_ context.Context, company, id string, _ bool) ([]byte, error) {
 	if id != r.id || company != r.company || r.encrypted == nil {
 		return nil, repositories.ErrConnectionNotFound
@@ -192,9 +196,10 @@ func TestGoogleOAuthAndScopedTools(t *testing.T) {
 			return googleTestResponse("One decision")
 		case "www.googleapis.com/drive/v3/files/report":
 			return googleTestResponse(`{"id":"report","mimeType":"` + googleDocument + `","ownedByMe":true,"parents":["output"]}`)
-		case "www.googleapis.com/drive/v3/files/report/export":
-			return googleTestResponse("Report body\n")
 		case "docs.googleapis.com/v1/documents/report":
+			if strings.Contains(req.URL.Query().Get("fields"), "body(") {
+				return googleTestResponse(`{"documentId":"report","body":{"content":[{"sectionBreak":{}},{"paragraph":{"elements":[{"textRun":{"content":"เมนู\tMenu\n"}}]}},{"paragraph":{"elements":[{"textRun":{"content":"Report "}},{"textRun":{"content":"body\n"}}]}}]}}`)
+			}
 			return googleTestResponse(`{"documentId":"report","revisionId":"revision-1"}`)
 		case "docs.googleapis.com/v1/documents/report:batchUpdate":
 			wrote = true
@@ -236,7 +241,7 @@ func TestGoogleOAuthAndScopedTools(t *testing.T) {
 		t.Fatalf("registering native tools failed: %v", err)
 	}
 	list, err := tools.Search(ctx, "")
-	if err != nil || len(list) != 1 || list[0].ID != "source" {
+	if err != nil || len(list) != 1 || list[0].ID != "source" || list[0].URL != "https://docs.google.com/document/d/source/edit" {
 		t.Fatalf("search returned an unexpected result: %v", err)
 	}
 	for _, id := range []string{"outside", "shortcut"} {
@@ -247,7 +252,7 @@ func TestGoogleOAuthAndScopedTools(t *testing.T) {
 	if text, err := tools.Read(ctx, "source"); err != nil || text != "One decision" {
 		t.Fatalf("source read failed: %v", err)
 	}
-	if report, err := tools.CreateDocument(ctx, "Report", "Report body"); err != nil || report.ID != "report" || !wrote {
+	if report, err := tools.CreateDocument(ctx, "Report", "เมนู\tMenu\nReport body"); err != nil || report.ID != "report" || !wrote {
 		t.Fatalf("verified report creation failed: %v", err)
 	}
 	if proposal, err := tools.PrepareUpdate(ctx, "source", "One decision", "Two decisions"); err != nil || proposal.RevisionID != "revision-2" {

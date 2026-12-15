@@ -54,6 +54,15 @@ func TestGoogleDriveLive(t *testing.T) {
 	if err != nil {
 		t.Fatalf("could not load the live Google connection (%T)", err)
 	}
+	if os.Getenv("GOOGLE_DRIVE_TEST_INPUT_ONLY") == "true" {
+		files, err := tools.Search(ctx, "")
+		if err != nil {
+			t.Fatalf("list recent eligible input files: %v", err)
+		}
+		t.Logf("Eligible files in the first page: %d", len(files))
+		verifyGoogleInputFixture(t, ctx, tools, scope)
+		return
+	}
 	oauth.client.Transport = googleTransport(func(req *http.Request) (*http.Response, error) {
 		response, err := http.DefaultTransport.RoundTrip(req)
 		if err == nil {
@@ -99,22 +108,36 @@ func TestGoogleDriveLive(t *testing.T) {
 			t.Fatalf("folder mode did not deny reading from the separate output folder: %v", err)
 		}
 		t.Log("Folder mode denied a read outside its configured input folder.")
-		fixture := os.Getenv("GOOGLE_DRIVE_TEST_INPUT_FILE_ID")
-		if fixture == "" {
-			t.Skip("provide GOOGLE_DRIVE_TEST_INPUT_FILE_ID for a known synthetic document to verify folder-mode search and read")
-		}
-		_, token, err := tools.access(ctx)
-		if err != nil {
-			t.Fatalf("refresh Google credentials: %v", err)
-		}
-		file, err := tools.source(ctx, scope, token, fixture)
-		if err != nil {
-			t.Fatalf("locate authorized test fixture: %v", err)
-		}
-		verifyGoogleSearchAndRead(t, ctx, tools, file.Name, file.ID)
+		verifyGoogleInputFixture(t, ctx, tools, scope)
 		return
 	}
 	verifyGoogleSearchAndRead(t, ctx, tools, title, report.ID)
+}
+
+func verifyGoogleInputFixture(t *testing.T, ctx context.Context, tools GoogleTools, scope googleCredential) {
+	t.Helper()
+	fixture := os.Getenv("GOOGLE_DRIVE_TEST_INPUT_FILE_ID")
+	if fixture == "" {
+		t.Skip("provide GOOGLE_DRIVE_TEST_INPUT_FILE_ID for a known synthetic document to verify search and read")
+	}
+	_, token, err := tools.access(ctx)
+	if err != nil {
+		t.Fatalf("refresh Google credentials: %v", err)
+	}
+	file, err := tools.source(ctx, scope, token, fixture)
+	if err != nil {
+		if errors.Is(err, ErrGoogleFile) && !scope.allDrive() {
+			if metadata, metadataErr := tools.oauth.file(ctx, token, fixture); metadataErr == nil &&
+				slices.Contains(metadata.Parents, scope.OutputFolder) {
+				t.Log("The supplied fixture is still in the separate output folder.")
+			}
+			if validGoogleID(scope.InputFolder) {
+				t.Logf("Connected input folder: https://drive.google.com/drive/folders/%s", scope.InputFolder)
+			}
+		}
+		t.Fatalf("locate authorized test fixture: %v", err)
+	}
+	verifyGoogleSearchAndRead(t, ctx, tools, file.Name, file.ID)
 }
 
 func verifyGoogleSearchAndRead(t *testing.T, ctx context.Context, tools GoogleTools, title, id string) {

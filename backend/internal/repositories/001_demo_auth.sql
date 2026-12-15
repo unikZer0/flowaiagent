@@ -12,3 +12,12 @@ CREATE TABLE IF NOT EXISTS demo_members (
     password_hash text NOT NULL,
     active boolean NOT NULL DEFAULT true
 );
+
+ALTER TABLE demo_members ALTER COLUMN email DROP NOT NULL;
+
+CREATE TABLE IF NOT EXISTS demo_line_identities (
+    channel_id text NOT NULL,
+    line_subject text NOT NULL,
+    member_id uuid NOT NULL UNIQUE REFERENCES demo_members(id),
+    PRIMARY KEY (channel_id, line_subject)
+);

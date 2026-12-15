@@ -19,6 +19,7 @@ import (
 type Agents struct {
 	Auth    *services.DemoAuth
 	Service *services.DemoAgents
+	Google  *services.GoogleOAuth
 }
 
 func (h Agents) List(c echo.Context) error {
@@ -67,7 +68,28 @@ func (h Agents) Get(c echo.Context) error {
 		return demoError(c, http.StatusBadRequest, "INVALID_REQUEST", "Provide a valid agent UUID.")
 	}
 	entry, err := h.Service.Get(ctx, company.ID, id)
-	return writeAgent(c, http.StatusOK, entry, err)
+	if err != nil {
+		return agentError(c, err)
+	}
+	var access string
+	var calendarAuthorized bool
+	if h.Google != nil {
+		for _, connection := range entry.ConnectionIDs {
+			access, calendarAuthorized, err = h.Google.WorkerGoogleAccess(ctx, company.ID, connection)
+			if err == nil {
+				break
+			}
+			if !errors.Is(err, repositories.ErrConnectionNotFound) {
+				return agentError(c, err)
+			}
+		}
+	}
+	c.Response().Header().Set("ETag", strconv.Quote(strconv.FormatInt(entry.Version, 10)))
+	return c.JSON(http.StatusOK, map[string]any{"success": true, "data": struct {
+		models.Agent
+		DriveAccess        string `json:"drive_access,omitempty"`
+		CalendarAuthorized bool   `json:"calendar_authorized"`
+	}{entry, access, calendarAuthorized}})
 }
 
 func (h Agents) Create(c echo.Context) error {
@@ -145,12 +167,17 @@ func currentAgentID(c echo.Context) (string, bool) {
 
 func agentChange(c echo.Context) (string, int64, bool) {
 	id, ok := currentAgentID(c)
+	version, versionOK := agentVersion(c)
+	return id, version, ok && versionOK
+}
+
+func agentVersion(c echo.Context) (int64, bool) {
 	text := strings.TrimSpace(c.Request().Header.Get("If-Match"))
 	if len(text) >= 2 && text[0] == '"' && text[len(text)-1] == '"' {
 		text = text[1 : len(text)-1]
 	}
 	version, err := strconv.ParseInt(text, 10, 64)
-	return id, version, ok && err == nil && version > 0
+	return version, err == nil && version > 0
 }
 
 func readAgentJSON(c echo.Context, target any) bool {

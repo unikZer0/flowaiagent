@@ -47,9 +47,13 @@ func (s *DemoAuth) Login(ctx context.Context, email, password string) (string, e
 	if bcrypt.CompareHashAndPassword([]byte(member.PasswordHash), []byte(password)) != nil || !member.Active {
 		return "", ErrDemoUnauthorized
 	}
+	return s.issueToken(member.ID)
+}
+
+func (s *DemoAuth) issueToken(memberID string) (string, error) {
 	now := time.Now()
 	claims := jwt.RegisteredClaims{
-		Issuer: demoIssuer, Subject: member.ID,
+		Issuer: demoIssuer, Subject: memberID,
 		IssuedAt: jwt.NewNumericDate(now), ExpiresAt: jwt.NewNumericDate(now.Add(DemoTokenLifetime)),
 	}
 	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(s.key)

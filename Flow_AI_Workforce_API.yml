@@ -68,6 +68,101 @@ paths:
           $ref: '#/components/responses/HTTP429'
         '500':
           $ref: '#/components/responses/HTTP500'
+  /api/v1/auth/google/start:
+    get:
+      summary: Start Google sign-in for the configured demo member
+      operationId: startDemoGoogleSignIn
+      security: []
+      parameters:
+      - in: query
+        name: workspace
+        description: Request Drive, Docs, and full Gmail access in the same Google consent as sign-in.
+        schema:
+          type: boolean
+          default: false
+      responses:
+        '303':
+          description: Redirect to Google or back to the demo with a sign-in status
+  /api/v1/auth/google/callback:
+    get:
+      summary: Consume Google sign-in state and set a short-lived exchange cookie
+      operationId: callbackDemoGoogleSignIn
+      description: For Google Workspace consent, verify the configured identity and all requested scopes, then save both tenant connections before issuing the exchange cookie. Assign the connections automatically when the tenant has exactly one active worker.
+      security: []
+      parameters:
+      - $ref: '#/components/parameters/code'
+      - $ref: '#/components/parameters/state'
+      - $ref: '#/components/parameters/error'
+      responses:
+        '303':
+          description: Redirect to the demo. Access tokens are never returned in the URL.
+  /api/v1/auth/google/exchange:
+    post:
+      summary: Exchange the one-time browser cookie for a demo access token
+      operationId: exchangeDemoGoogleSignIn
+      security: []
+      responses:
+        '200':
+          description: A demo access token and, after Workspace consent, the two connected IDs available for worker assignment.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, enum: [true]}
+                  data:
+                    type: object
+                    required: [access_token, token_type, expires_in]
+                    properties:
+                      access_token: {type: string}
+                      token_type: {type: string, enum: [Bearer]}
+                      expires_in: {type: integer, enum: [900]}
+                      google_workspace:
+                        type: object
+                        required: [drive_id, gmail_id]
+                        properties:
+                          drive_id: {type: string, format: uuid}
+                          gmail_id: {type: string, format: uuid}
+                          worker_id: {type: string, format: uuid, description: Worker selected when exactly one active worker exists.}
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '500':
+          $ref: '#/components/responses/HTTP500'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+  /api/v1/auth/line/start:
+    get:
+      summary: Start LINE sign-in
+      operationId: startDemoLineSignIn
+      security: []
+      responses:
+        '303':
+          description: Redirect to LINE or return to Flow with a sign-in status
+  /api/v1/auth/line/callback:
+    get:
+      summary: Verify the LINE identity, provision its workspace on first sign-in, and set a short-lived exchange cookie
+      operationId: callbackDemoLineSignIn
+      security: []
+      parameters:
+      - $ref: '#/components/parameters/code'
+      - $ref: '#/components/parameters/state'
+      - $ref: '#/components/parameters/error'
+      responses:
+        '303':
+          description: Redirect to Flow. Access tokens are never returned in the URL.
+  /api/v1/auth/line/exchange:
+    post:
+      summary: Exchange the one-time browser cookie for a demo access token
+      operationId: exchangeDemoLineSignIn
+      security: []
+      responses:
+        '200':
+          $ref: '#/paths/~1api~1v1~1auth~1login/post/responses/200'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '503':
+          $ref: '#/components/responses/HTTP503'
   /api/v1/packages:
     get:
       tags:
@@ -745,7 +840,8 @@ paths:
       summary: ดู Tools ที่ใช้ได้
       operationId: listTools
       description: 'List native capabilities available to caller and tenant; no arbitrary API invocation. Subscription
-        policy: metadata/recovery only; no provider execution.'
+        policy: metadata/recovery only; no provider execution. Gmail capabilities are listed only when an eligible
+        Gmail connection exists. See x-gmail for tool IDs and approval requirements.'
       x-required-role: member
       x-subscription-policy: metadata/recovery only; no provider execution
       x-status: Proposed
@@ -1424,7 +1520,8 @@ paths:
       summary: อนุมัติหรือปฏิเสธ
       operationId: decideApproval
       description: 'Atomically decide once; verify digest/version/expiry; enqueue approved action. Subscription
-        policy: active verified subscription + feature entitlement; recheck in service and worker.'
+        policy: active verified subscription + feature entitlement; recheck in service and worker. For Gmail, the
+        digest covers the mailbox connection, action and exact targets or outgoing message reviewed by the approver.'
       x-required-role: approver
       x-subscription-policy: active verified subscription + feature entitlement; recheck in service and worker
       x-status: Proposed
@@ -1507,7 +1604,8 @@ paths:
       operationId: startOAuth
       description: 'Generate short-lived state and authorization URL for fixed provider. Subscription policy: active
         verified subscription + feature entitlement; recheck in service and worker. Authorized Customer Admin manages
-        own company only, not AA&CC platform staff.'
+        own company only, not AA&CC platform staff. Select gmail to authorize a separate full-mailbox connection.
+        Google Drive settings do not apply to Gmail.'
       x-required-role: customer_admin
       x-subscription-policy: active verified subscription + feature entitlement; recheck in service and worker
       x-status: Proposed
@@ -1517,6 +1615,12 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/OAuthStart'
+            examples:
+              gmail:
+                summary: Connect a Gmail mailbox
+                value:
+                  provider: gmail
+                  label: Work Gmail
       responses:
         '200':
           $ref: '#/components/responses/startOAuthResponse200'
@@ -1549,7 +1653,8 @@ paths:
       summary: รับผล OAuth
       operationId: oauthCallback
       description: Validate state, user, tenant and provider; recheck current customer-admin grant and active subscription
-        before exchanging code; redirect to allowlisted UI.
+        before exchanging code; redirect to allowlisted UI. For Gmail, verify the full-mailbox scope and bind the encrypted
+        credential to the authenticated tenant and consenting mailbox.
       x-required-role: oauth
       x-subscription-policy: active verified subscription + feature entitlement; recheck at callback
       x-status: Proposed
@@ -1584,20 +1689,36 @@ paths:
           $ref: '#/components/responses/HTTP503'
         '504':
           $ref: '#/components/responses/HTTP504'
-  /api/v1/line/binding-code:
+  /api/v1/line/connect:
     post:
       tags:
       - 08 System - OAuth and LINE
-      summary: สร้างรหัสผูก LINE
-      operationId: createLineBindingCode
-      description: 'Create short-lived single-use code to bind authenticated user to LINE identity. Subscription
-        policy: active verified subscription + feature entitlement; recheck in service and worker.'
+      summary: เชื่อมบัญชี LINE กับ Flow
+      operationId: connectLineAccount
+      description: 'Authorize a LINE account link for the selected agent using a short-lived challenge from the bot.
+        The binding is created after a verified LINE accountLink event.'
       x-required-role: member
       x-subscription-policy: active verified subscription + feature entitlement; recheck in service and worker
       x-status: Proposed
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [challenge, agent_id]
+              properties:
+                challenge:
+                  type: string
+                agent_id:
+                  type: string
+                  format: uuid
       responses:
-        '201':
-          $ref: '#/components/responses/createLineBindingCodeResponse201'
+        '200':
+          $ref: '#/components/responses/connectLineAccountResponse200'
+        '410':
+          description: The link expired. Request a new link from the bot.
         '400':
           $ref: '#/components/responses/HTTP400'
         '401':
@@ -1655,7 +1776,7 @@ paths:
               - events
       responses:
         '200':
-          $ref: '#/components/responses/revokeConnectionResponse204'
+          description: Webhook accepted. Empty response body.
         '400':
           $ref: '#/components/responses/HTTP400'
         '401':
@@ -2736,11 +2857,14 @@ components:
           maxLength: 200
         tool_ids:
           type: array
+          description: Explicit native-tool grants. Gmail tool IDs are defined in x-gmail.
           items:
             type: string
           uniqueItems: true
         connection_ids:
           type: array
+          description: Connected same-tenant provider IDs. A worker with Gmail grants must have exactly one Gmail
+            connection selected. A Google Drive connection may coexist with the Gmail connection.
           items:
             type: string
             format: uuid
@@ -2787,6 +2911,13 @@ components:
           format: uuid
         active:
           type: boolean
+        calendar_authorized:
+          type: boolean
+          description: Whether the worker?s assigned Google connection has granted Calendar access.
+        drive_access:
+          type: string
+          enum: [folder, all_drive]
+          description: Saved Google Drive read scope, present on the worker detail response when connected.
         version:
           type: integer
           minimum: 1
@@ -2876,6 +3007,7 @@ components:
           format: uuid
         provider:
           type: string
+          description: Provider identifier. Use gmail for an OAuth-authorized Gmail mailbox.
         label:
           type: string
           minLength: 1
@@ -2889,6 +3021,7 @@ components:
           - revoked
         capabilities:
           type: array
+          description: Granted provider capabilities. Gmail exposes gmail.read and gmail.write after full-mailbox consent.
           items:
             type: string
       required:
@@ -2905,6 +3038,7 @@ components:
           type: string
           enum:
           - google
+          - gmail
           - microsoft
         label:
           type: string
@@ -2919,6 +3053,27 @@ components:
           type: string
           pattern: '^[A-Za-z0-9_-]{1,256}$'
           description: Google only. Optional override in folder mode, which otherwise uses the server default. Omit in all_drive mode.
+        agent_id:
+          type: string
+          format: uuid
+          description: Optional Google worker to receive the new all-Drive connection after consent. Requires agent_version.
+        agent_version:
+          type: integer
+          minimum: 1
+          description: Google Drive only. Current version of the selected worker.
+      oneOf:
+      - properties:
+          provider:
+            enum: [gmail]
+        not:
+          anyOf:
+          - required: [drive_access]
+          - required: [input_folder_id]
+          - required: [agent_id]
+          - required: [agent_version]
+      - properties:
+          provider:
+            enum: [google, microsoft]
       required:
       - provider
       - label
@@ -2941,18 +3096,15 @@ components:
           maxLength: 128
       required:
       - code
-    BindingCode:
+    LineAccountLink:
       type: object
       additionalProperties: false
       properties:
-        code:
+        authorization_url:
           type: string
-        expires_at:
-          type: string
-          format: date-time
+          format: uri
       required:
-      - code
-      - expires_at
+      - authorization_url
     Schedule:
       type: object
       additionalProperties: false
@@ -3006,6 +3158,13 @@ components:
           type: string
           minLength: 1
           maxLength: 200
+        proposed_instructions:
+          type: string
+          description: Exact instructions shown to the owner while the temporary confirmation proposal is pending.
+        delay_after_confirmation_seconds:
+          type: integer
+          minimum: 1
+          description: For a relative one-time proposal, the delay begins after the assignment is confirmed and saved.
         instruction_ref:
           type: string
           description: Opaque authorized reference to durable instructions in customer-controlled storage; validate
@@ -3097,6 +3256,10 @@ components:
           - failed
           - cancelled
           - needs_reconciliation
+        schedule_proposal:
+          description: Temporary assignment proposal available on execution detail before confirmation.
+          allOf:
+          - $ref: '#/components/schemas/Task'
         created_at:
           type: string
           format: date-time
@@ -3127,6 +3290,37 @@ components:
           type: string
           description: Authorized immutable proposal reference in customer-controlled storage, bound to action_digest;
             no raw business payload.
+        calendar_event:
+          type: object
+          description: Proposed event on the primary Google Calendar, shown only to the authorized approver.
+          required: [title, start, end, timezone, guests]
+          properties:
+            title: {type: string}
+            start: {type: string, format: date-time}
+            end: {type: string, format: date-time}
+            timezone: {type: string}
+            guests:
+              type: array
+              items: {type: string, format: email}
+        document_edit:
+          type: object
+          description: Exact single-passage replacement shown to the authorized approver while pending.
+          required: [document_id, revision_id, exact_text, replacement]
+          properties:
+            document_id: {type: string}
+            revision_id: {type: string}
+            exact_text: {type: string}
+            replacement: {type: string}
+        gmail_message:
+          type: object
+          description: Exact proposed outbound email, returned only during an authorized pending Gmail approval review.
+          required: [to, subject, body]
+          properties:
+            to:
+              type: array
+              items: {type: string, format: email}
+            subject: {type: string}
+            body: {type: string}
         action_digest:
           type: string
         status:
@@ -3839,7 +4033,7 @@ components:
         Location:
           schema:
             type: string
-    createLineBindingCodeResponse201:
+    connectLineAccountResponse200:
       description: Success
       content:
         application/json:
@@ -3852,7 +4046,7 @@ components:
                 enum:
                 - true
               data:
-                $ref: '#/components/schemas/BindingCode'
+                $ref: '#/components/schemas/LineAccountLink'
               message:
                 type: string
             required:
@@ -4592,6 +4786,7 @@ components:
         type: string
         enum:
         - google
+        - gmail
         - microsoft
     code:
       name: code
@@ -4715,6 +4910,44 @@ components:
         type: string
 security:
 - bearerAuth: []
+x-gmail:
+  status: PR04 OAuth, read tools, and PR06-approved new outbound messages implemented. Remaining mailbox changes are pending.
+  oauth_scope: https://mail.google.com/
+  callback_path: /api/v1/connections/oauth/gmail/callback
+  consent: Separate customer-admin consent. Encrypt refresh credentials and keep them server-side.
+  connection_flow:
+  - startOAuth
+  - oauthCallback
+  - listConnections
+  - testConnection
+  - listTools
+  - updateAgent
+  - submitMessage
+  - getExecution
+  - getApproval
+  - decideApproval
+  - revokeConnection
+  tools:
+    search_gmail_messages: {action_type: read, approval_required: false, operation: Search the selected mailbox with bounded results and source links}
+    read_gmail_message: {action_type: read, approval_required: false, operation: Read a message by ID from the selected mailbox}
+    save_gmail_draft: {action_type: write, approval_required: true, operation: Create or edit a draft}
+    send_gmail_message: {action_type: write, approval_required: true, operation: Send a new message or draft or reply to or forward an existing message}
+    set_gmail_read_state: {action_type: write, approval_required: true, operation: Mark messages read or unread}
+    manage_gmail_labels: {action_type: write, approval_required: true, operation: Manage labels and their assignment to messages}
+    archive_gmail_messages: {action_type: write, approval_required: true, operation: Archive messages}
+    trash_gmail_messages: {action_type: write, approval_required: true, operation: Move messages to or restore messages from trash}
+    delete_gmail_messages: {action_type: write, approval_required: true, operation: Permanently delete the explicitly selected messages}
+  execution:
+    entry_points: [submitMessage, receiveLineWebhook]
+    connection_policy: Resolve the explicitly granted Gmail connection in the execution tenant and recheck entitlement,
+      grants and revocation before provider calls. Treat email content as untrusted source material.
+    read_results: Return the requested summary and authorized Gmail source links through execution replies.
+    write_status: waiting_for_approval
+    write_policy: Require the PR06 approval flow. Present exact targets and changes. For outbound email, show recipients,
+      subject and content. Identify permanent deletion explicitly. Store only the customer-controlled proposal reference
+      and digest in Flow's durable records. A changed proposal requires new approval.
+    delivery_policy: Apply the approved action at most once. Verify successful provider outcomes before reporting completion.
+      Route uncertain writes to needs_reconciliation and avoid automatically repeating them.
 x-architecture-standard:
   source: cleanstructure-go.md
   handler: HTTP binding and response mapping; handleServiceError for service errors

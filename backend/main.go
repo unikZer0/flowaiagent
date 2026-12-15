@@ -11,6 +11,7 @@ import (
 	"os/signal"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -55,9 +56,14 @@ func run() error {
 
 	app := echo.New()
 	app.HideBanner = true
-	if err := configureDemoAuth(ctx, app, db, cache); err != nil {
+	var workers sync.WaitGroup
+	if err := configureDemoAuth(ctx, app, db, cache, &workers); err != nil {
 		return err
 	}
+	defer func() {
+		stop()
+		workers.Wait()
+	}()
 	app.GET("/healthz", handlers.Readiness(db.Ping, func(ctx context.Context) error {
 		return cache.Ping(ctx).Err()
 	}))
@@ -84,7 +90,7 @@ func run() error {
 	}
 }
 
-func configureDemoAuth(ctx context.Context, app *echo.Echo, db *pgxpool.Pool, cache *redis.Client) error {
+func configureDemoAuth(ctx context.Context, app *echo.Echo, db *pgxpool.Pool, cache *redis.Client, workers *sync.WaitGroup) error {
 	if os.Getenv("DEMO_MODE") != "true" {
 		return nil
 	}
@@ -131,6 +137,39 @@ func configureDemoAuth(ctx context.Context, app *echo.Echo, db *pgxpool.Pool, ca
 	auth := services.NewDemoAuth(repository, []byte(key), hash)
 	app.POST("/api/v1/auth/login", handlers.DemoLogin(auth))
 	app.GET("/api/v1/companies/current", handlers.CurrentCompany(auth))
+	googleSignIn := handlers.OAuthSignIn{Provider: "google"}
+	var googleLogin *services.GoogleSignIn
+	if allowed := strings.TrimSpace(os.Getenv("DEMO_GOOGLE_LOGIN_EMAIL")); allowed != "" {
+		googleLogin, err = services.NewGoogleSignIn(auth, cache, services.GoogleConfig{
+			ClientID: os.Getenv("GOOGLE_OAUTH_CLIENT_ID"), ClientSecret: os.Getenv("GOOGLE_OAUTH_CLIENT_SECRET"),
+			FrontendOrigin: os.Getenv("FRONTEND_BASE_URL"),
+		}, allowed, email)
+		if err != nil {
+			return err
+		}
+		googleSignIn.Service = googleLogin
+		googleSignIn.CanonicalStart = googleLogin.StartURL()
+	}
+	app.GET("/api/v1/auth/google/start", googleSignIn.Start)
+	app.GET(services.GoogleSignInCallback, googleSignIn.Callback)
+	app.POST("/api/v1/auth/google/exchange", googleSignIn.Exchange)
+	lineSignIn := handlers.OAuthSignIn{Provider: "line"}
+	lineID, lineSecret := strings.TrimSpace(os.Getenv("LINE_LOGIN_CHANNEL_ID")), strings.TrimSpace(os.Getenv("LINE_LOGIN_CHANNEL_SECRET"))
+	if lineID != "" || lineSecret != "" {
+		lineOrigin := strings.TrimSpace(os.Getenv("LINE_LOGIN_ORIGIN"))
+		if lineOrigin == "" {
+			lineOrigin = strings.TrimSpace(os.Getenv("PUBLIC_BASE_URL"))
+		}
+		login, err := services.NewLineSignIn(auth, cache, repository, lineOrigin, lineID, lineSecret, timezone, entitled == "true")
+		if err != nil {
+			return err
+		}
+		lineSignIn.Service = login
+		lineSignIn.CanonicalStart = login.StartURL()
+	}
+	app.GET("/api/v1/auth/line/start", lineSignIn.Start)
+	app.GET(services.LineSignInCallback, lineSignIn.Callback)
+	app.POST("/api/v1/auth/line/exchange", lineSignIn.Exchange)
 	rawKey := os.Getenv("CREDENTIAL_ENCRYPTION_KEY_B64")
 	if rawKey == "" {
 		return nil
@@ -168,16 +207,14 @@ func configureDemoAuth(ctx context.Context, app *echo.Echo, db *pgxpool.Pool, ca
 			return err
 		}
 	}
-	connectionHandler := handlers.Connections{Auth: auth, Service: connectionService, Google: google, Providers: connections}
-	agentHandler := handlers.Agents{Auth: auth, Service: services.NewDemoAgents(agents, model, agentQuota, google != nil)}
+	if googleLogin != nil {
+		googleLogin.EnableWorkspace(google)
+	}
+	agentHandler := handlers.Agents{Auth: auth, Service: services.NewDemoAgents(agents, model, agentQuota, google != nil), Google: google}
 	oauthHandler := handlers.GoogleOAuth{Service: google}
 
 	app.POST("/api/v1/connections/oauth/start", oauthHandler.Start)
 	app.GET("/api/v1/connections/oauth/:provider/callback", oauthHandler.Callback)
-	app.GET("/api/v1/connections", connectionHandler.List)
-	app.POST("/api/v1/connections", connectionHandler.Create)
-	app.POST("/api/v1/connections/:connection_id/test", connectionHandler.Test)
-	app.DELETE("/api/v1/connections/:connection_id", connectionHandler.Revoke)
 
 	app.GET("/api/v1/agents", agentHandler.List)
 	app.POST("/api/v1/agents", agentHandler.Create)
@@ -186,5 +223,43 @@ func configureDemoAuth(ctx context.Context, app *echo.Echo, db *pgxpool.Pool, ca
 	app.PATCH("/api/v1/agents/:agent_id/activation", agentHandler.Activate)
 
 	app.GET("/api/v1/tools", agentHandler.ListTools)
+	executions := repositories.DemoExecutions{DB: db}
+	if err := executions.Migrate(provisionCtx); err != nil {
+		return errors.New("could not migrate demo chat executions in PostgreSQL")
+	}
+	chat := services.NewDemoChat(auth, executions, cache, agents, connectionService, google)
+	lineStore := repositories.DemoLine{DB: db}
+	if err := lineStore.Migrate(provisionCtx); err != nil {
+		return errors.New("could not migrate LINE integration in PostgreSQL")
+	}
+	line := services.Line{Auth: auth, Store: lineStore, Chat: chat, Connections: connectionService, PublicOrigin: os.Getenv("PUBLIC_BASE_URL")}
+	lineHandler := handlers.Line{Service: line}
+	connectionHandler := handlers.Connections{Auth: auth, Service: connectionService, Google: google, Providers: connections, Line: line}
+	app.GET("/api/v1/connections", connectionHandler.List)
+	app.POST("/api/v1/connections", connectionHandler.Create)
+	app.POST("/api/v1/connections/:connection_id/test", connectionHandler.Test)
+	app.DELETE("/api/v1/connections/:connection_id", connectionHandler.Revoke)
+	app.POST("/api/v1/line/connect", lineHandler.Connect)
+	app.POST("/webhooks/line/:connection_id", lineHandler.Webhook)
+	workers.Go(func() { line.Work(ctx) })
+	chatHandler := handlers.Chat{Service: chat}
+	app.POST("/api/v1/agents/:agent_id/messages", chatHandler.Submit)
+	app.GET("/api/v1/executions/:execution_id", chatHandler.Get)
+	app.GET("/api/v1/executions", chatHandler.ListExecutions)
+	app.POST("/api/v1/executions/:execution_id/messages", chatHandler.FollowUp)
+	app.POST("/api/v1/executions/:execution_id/cancel", chatHandler.Cancel)
+	app.GET("/api/v1/tasks", chatHandler.ListTasks)
+	app.POST("/api/v1/tasks", chatHandler.CreateTask)
+	app.GET("/api/v1/tasks/:task_id", chatHandler.GetTask)
+	app.PUT("/api/v1/tasks/:task_id", chatHandler.UpdateTask)
+	app.POST("/api/v1/tasks/:task_id/transition", chatHandler.TransitionTask)
+	app.POST("/api/v1/tasks/:task_id/runs", chatHandler.RunTask)
+	app.GET("/api/v1/sessions/:session_id", chatHandler.GetSession)
+	app.DELETE("/api/v1/sessions/:session_id", chatHandler.DeleteSession)
+	app.GET("/api/v1/approvals", chatHandler.ListApprovals)
+	app.GET("/api/v1/approvals/:approval_id", chatHandler.GmailApproval)
+	app.POST("/api/v1/approvals/:approval_id/decision", chatHandler.DecideGmailApproval)
+	workers.Go(func() { chat.Work(ctx) })
+	workers.Go(func() { chat.ScheduleWork(ctx) })
 	return nil
 }

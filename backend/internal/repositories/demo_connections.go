@@ -111,19 +111,107 @@ func (r DemoConnections) SaveGoogle(ctx context.Context, company, id, label stri
 		if err := lockDemoCompany(ctx, tx, company, true); err != nil {
 			return err
 		}
+		return saveGoogleConnection(ctx, tx, company, id, label, credential)
+	})
+}
+
+func saveGoogleConnection(ctx context.Context, tx pgx.Tx, company, id, label string, credential []byte) error {
+	return saveOAuthConnection(ctx, tx, company, id, label, "google", credential)
+}
+
+func (r DemoConnections) SaveGmail(ctx context.Context, company, id, label string, credential []byte) error {
+	return pgx.BeginFunc(ctx, r.DB, func(tx pgx.Tx) error {
+		if err := lockDemoCompany(ctx, tx, company, true); err != nil {
+			return err
+		}
+		return saveOAuthConnection(ctx, tx, company, id, label, "gmail", credential)
+	})
+}
+
+func (r DemoConnections) SaveGoogleWorkspace(ctx context.Context, company, driveID, gmailID string, drive, gmail []byte, grants []string) (string, error) {
+	var workerID string
+	err := pgx.BeginFunc(ctx, r.DB, func(tx pgx.Tx) error {
+		if err := lockDemoCompany(ctx, tx, company, true); err != nil {
+			return err
+		}
 		_, err := tx.Exec(ctx, `INSERT INTO demo_connections
 (company_id,id,label,provider,status,credential,request_key,request_digest)
-VALUES ($1,$2,$3,'google','connected',$4,'oauth:' || $2::uuid::text,''::bytea)`,
-			company, id, label, credential)
+VALUES ($1,$2,'Google Workspace Drive','google','connected',$4,'oauth:' || $2::uuid::text,''::bytea),
+       ($1,$3,'Google Workspace Gmail','gmail','connected',$5,'oauth:' || $3::uuid::text,''::bytea)
+ON CONFLICT (company_id,request_key) DO UPDATE SET credential=excluded.credential,status='connected'`, company, driveID, gmailID, drive, gmail)
+		if err != nil {
+			return err
+		}
+		rows, err := tx.Query(ctx, "SELECT id::text FROM demo_agents WHERE company_id=$1 AND active LIMIT 2", company)
+		if err != nil {
+			return err
+		}
+		workers, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil || len(workers) != 1 {
+			return err
+		}
+		workerID = workers[0]
+		_, err = tx.Exec(ctx, `UPDATE demo_agents SET connection_ids=ARRAY[$3::text,$4::text],
+tool_ids=tool_ids || ARRAY(SELECT id FROM unnest($5::text[]) AS grant_tool(id) WHERE id<>ALL(demo_agents.tool_ids)),
+version=version+1
+WHERE company_id=$1 AND id=$2 AND (connection_ids IS DISTINCT FROM ARRAY[$3::text,$4::text]
+OR NOT (tool_ids @> $5::text[]))`, company, workerID, driveID, gmailID, grants)
+		return err
+	})
+	return workerID, err
+}
+
+func saveOAuthConnection(ctx context.Context, tx pgx.Tx, company, id, label, provider string, credential []byte) error {
+	_, err := tx.Exec(ctx, `INSERT INTO demo_connections
+(company_id,id,label,provider,status,credential,request_key,request_digest)
+VALUES ($1,$2,$3,$5,'connected',$4,'oauth:' || $2::uuid::text,''::bytea)`,
+		company, id, label, credential, provider)
+	return err
+}
+
+func (r DemoConnections) SaveGoogleForAgent(ctx context.Context, company, id, label string, credential []byte, agent string, version int64) error {
+	return pgx.BeginFunc(ctx, r.DB, func(tx pgx.Tx) error {
+		if err := lockDemoCompany(ctx, tx, company, true); err != nil {
+			return err
+		}
+		if err := saveGoogleConnection(ctx, tx, company, id, label, credential); err != nil {
+			return err
+		}
+		tag, err := tx.Exec(ctx, `UPDATE demo_agents SET connection_ids=ARRAY[$2::text] ||
+			ARRAY(SELECT c.id::text FROM demo_connections c WHERE c.company_id=$1 AND c.provider='gmail'
+			AND c.id::text=ANY(demo_agents.connection_ids)),version=version+1
+			WHERE company_id=$1 AND id=$3 AND version=$4
+			AND EXISTS (SELECT 1 FROM unnest(tool_ids) tool WHERE tool NOT IN ('search_gmail_messages','read_gmail_message','send_gmail_message'))`, company, id, agent, version)
+		if err == nil && tag.RowsAffected() != 1 {
+			return ErrAgentVersion
+		}
 		return err
 	})
 }
 
 func (r DemoConnections) GoogleCredential(ctx context.Context, company, id string, entitled bool) ([]byte, error) {
+	return r.oauthCredential(ctx, company, id, "google", entitled)
+}
+
+func (r DemoConnections) GmailCredential(ctx context.Context, company, id string, entitled bool) ([]byte, error) {
+	return r.oauthCredential(ctx, company, id, "gmail", entitled)
+}
+
+func (r DemoConnections) GmailMetadata(ctx context.Context, company, id string) (DemoConnection, error) {
+	var result DemoConnection
+	err := r.DB.QueryRow(ctx, `SELECT id,label,status,provider FROM demo_connections
+WHERE company_id=$1 AND id=$2 AND provider='gmail'`, company, id).Scan(&result.ID, &result.Label, &result.Status, &result.Provider)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = ErrConnectionNotFound
+	}
+	return result, err
+}
+
+func (r DemoConnections) oauthCredential(ctx context.Context, company, id, provider string, entitled bool) ([]byte, error) {
 	var credential []byte
 	err := r.DB.QueryRow(ctx, `SELECT c.credential FROM demo_connections c JOIN demo_companies d ON d.id=c.company_id
-WHERE c.company_id=$1 AND c.id=$2 AND c.provider='google' AND c.status='connected'
-AND (NOT $3::boolean OR d.entitled)`, company, id, entitled).Scan(&credential)
+WHERE c.company_id=$1 AND c.id=$2 AND c.provider=$4 AND c.status='connected'
+AND (NOT $3::boolean OR d.entitled)`, company, id, entitled, provider).Scan(&credential)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = ErrConnectionNotFound
 	}
@@ -137,6 +225,16 @@ func (r DemoConnections) ConnectionProvider(ctx context.Context, company, id str
 		err = ErrConnectionNotFound
 	}
 	return provider, err
+}
+
+func (r DemoConnections) ConnectedGeminiCredential(ctx context.Context, company, id string) ([]byte, error) {
+	var credential []byte
+	err := r.DB.QueryRow(ctx, `SELECT c.credential FROM demo_connections c JOIN demo_companies d ON c.company_id=d.id
+WHERE c.company_id=$1 AND c.id=$2 AND c.provider='gemini' AND c.status='connected' AND d.entitled`, company, id).Scan(&credential)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = ErrConnectionNotFound
+	}
+	return credential, err
 }
 
 func (r DemoConnections) Revoke(ctx context.Context, company, id string) error {

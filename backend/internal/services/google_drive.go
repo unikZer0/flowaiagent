@@ -13,6 +13,8 @@ import (
 	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"flow-ai-workforce/backend/internal/models"
 )
 
 const (
@@ -21,7 +23,7 @@ const (
 	googleDocument   = "application/vnd.google-apps.document"
 	googleFolder     = "application/vnd.google-apps.folder"
 	googleMaxText    = 128 * 1024
-	googleFileFields = "id,name,mimeType,parents,trashed,driveId,ownedByMe,isAppAuthorized,capabilities(canAddChildren)"
+	googleFileFields = "id,name,mimeType,parents,trashed,driveId,ownedByMe,isAppAuthorized,capabilities(canAddChildren,canEdit)"
 )
 
 var (
@@ -66,6 +68,7 @@ type googleFile struct {
 	IsAppAuthorized bool     `json:"isAppAuthorized"`
 	Capabilities    struct {
 		CanAddChildren bool `json:"canAddChildren"`
+		CanEdit        bool `json:"canEdit"`
 	} `json:"capabilities"`
 }
 
@@ -93,10 +96,14 @@ func (g *GoogleOAuth) request(ctx context.Context, method, target, accessToken, 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		reason := ""
 		isDocs := strings.HasPrefix(target, googleDocs+"/")
-		if isDocs || strings.HasPrefix(target, googleDrive+"/") {
+		isGmail := strings.HasPrefix(target, gmailUserEndpoint+"/")
+		if isDocs || isGmail || strings.HasPrefix(target, googleDrive+"/") {
 			reason = googleDriveErrorReason(resp.Body)
 		}
 		if reason == "SERVICE_DISABLED" || reason == "accessNotConfigured" {
+			if isGmail {
+				return nil, ErrGmailDisabled
+			}
 			if isDocs {
 				return nil, ErrGoogleDocsDisabled
 			}
@@ -300,6 +307,7 @@ func writableGoogleFolder(file googleFile) bool {
 type GoogleTools struct {
 	oauth               *GoogleOAuth
 	company, connection string
+	onDocumentProposal  func(GoogleEditProposal) error
 }
 
 // Tools binds a server-resolved connection to the tenant already authorized for the run.
@@ -325,6 +333,7 @@ type GoogleFileResult struct {
 	ID       string `json:"id"`
 	Name     string `json:"name"`
 	MimeType string `json:"mime_type"`
+	URL      string `json:"url"`
 }
 
 func (t GoogleTools) Search(ctx context.Context, name string) ([]GoogleFileResult, error) {
@@ -372,7 +381,11 @@ func (t GoogleTools) Search(ctx context.Context, name string) ([]GoogleFileResul
 	for _, f := range list.Files {
 		if validGoogleID(f.ID) && !f.Trashed && (credential.allDrive() || slices.Contains(f.Parents, credential.InputFolder)) &&
 			(f.MimeType == googleDocument || f.MimeType == "text/plain") {
-			result = append(result, GoogleFileResult{f.ID, f.Name, f.MimeType})
+			link := "https://drive.google.com/open?" + url.Values{"id": {f.ID}}.Encode()
+			if f.MimeType == googleDocument {
+				link = "https://docs.google.com/document/d/" + f.ID + "/edit"
+			}
+			result = append(result, GoogleFileResult{ID: f.ID, Name: f.Name, MimeType: f.MimeType, URL: link})
 		}
 	}
 	return result, nil
@@ -457,8 +470,11 @@ func (t GoogleTools) CreateDocument(ctx context.Context, title, text string) (Go
 	if err := t.oauth.googleJSON(ctx, http.MethodPost, googleDocs+"/"+file.ID+":batchUpdate", token, update, nil); err != nil {
 		return GoogleReport{}, fmt.Errorf("%w: insert report content: %w", ErrGoogleVerify, err)
 	}
-	actual, err := t.oauth.text(ctx, token, file)
-	if err != nil || (normalizeGoogleText(actual) != text && normalizeGoogleText(actual) != text+"\n") {
+	actual, err := t.oauth.reportBody(ctx, token, file.ID)
+	if err != nil {
+		return GoogleReport{}, fmt.Errorf("%w: read back report body: %w", ErrGoogleVerify, err)
+	}
+	if actual != text+"\n" {
 		return GoogleReport{}, ErrGoogleVerify
 	}
 	final, err := t.oauth.file(ctx, token, file.ID)
@@ -468,12 +484,50 @@ func (t GoogleTools) CreateDocument(ctx context.Context, title, text string) (Go
 	return GoogleReport{file.ID, "https://docs.google.com/document/d/" + file.ID + "/edit"}, nil
 }
 
-type GoogleEditProposal struct {
-	DocumentID  string `json:"document_id"`
-	RevisionID  string `json:"revision_id"`
-	ExactText   string `json:"exact_text"`
-	Replacement string `json:"replacement"`
+func (g *GoogleOAuth) reportBody(ctx context.Context, token, id string) (string, error) {
+	var doc struct {
+		DocumentID string
+		Body       struct {
+			Content []struct {
+				SectionBreak *struct{}
+				Paragraph    *struct {
+					Elements []struct {
+						TextRun *struct{ Content string }
+					}
+				}
+			}
+		}
+	}
+	fields := url.Values{"fields": {"documentId,body(content(sectionBreak,paragraph(elements(textRun(content)))))"}}
+	// Each newline can expand into a paragraph with its own JSON structure.
+	response, err := g.request(ctx, http.MethodGet, googleDocs+"/"+id+"?"+fields.Encode(), token, "", nil, 64*googleMaxText)
+	if err != nil {
+		return "", err
+	}
+	defer clear(response)
+	if err := json.Unmarshal(response, &doc); err != nil || doc.DocumentID != id {
+		return "", ErrGoogleVerify
+	}
+	var text strings.Builder
+	for i, block := range doc.Body.Content {
+		if block.Paragraph == nil {
+			// A newly created Google Doc starts with a section break.
+			if i == 0 && block.SectionBreak != nil {
+				continue
+			}
+			return "", ErrGoogleVerify
+		}
+		for _, element := range block.Paragraph.Elements {
+			if element.TextRun == nil {
+				return "", ErrGoogleVerify
+			}
+			text.WriteString(element.TextRun.Content)
+		}
+	}
+	return text.String(), nil
 }
+
+type GoogleEditProposal = models.DocumentEdit
 
 func (t GoogleTools) PrepareUpdate(ctx context.Context, id, exact, replacement string) (GoogleEditProposal, error) {
 	if exact == "" || exact == replacement || len(exact) > 16384 || len(replacement) > 16384 ||

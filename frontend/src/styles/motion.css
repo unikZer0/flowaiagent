@@ -262,8 +262,7 @@
 /* Labels stay on one line while the rail grows, then follow the edge in, one after another. */
 .rail.is-expanded .nav a,
 .rail.is-expanded .brand,
-.rail.is-expanded .shop-name,
-.rail.is-expanded .rail-signout {
+.rail.is-expanded .account-trigger {
   overflow: hidden;
   white-space: nowrap;
 }

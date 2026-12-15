@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { useResource } from "../../hooks/useResource";
 import { flowApi } from "../../services/api/flowApi";
@@ -11,6 +11,36 @@ export function useShellData() {
   const pendingApprovals = approvals.data?.filter((a) => a.status === "pending").length ?? 0;
   const setupIncomplete = !connections.loading && !deriveSetup(connections.data).ready;
   return { shopName: company.data?.name ?? "", pendingApprovals, setupIncomplete };
+}
+
+/** Open/close state for the account menu at the foot of the sidebar. Closes on outside click, Escape or navigation. */
+export function useAccountMenu() {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const { pathname } = useLocation();
+
+  useEffect(() => setOpen(false), [pathname]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointer = (e: PointerEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setOpen(false);
+        ref.current?.querySelector<HTMLButtonElement>(".account-trigger")?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", onPointer);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPointer);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  return { open, ref, toggle: () => setOpen((o) => !o) };
 }
 
 /** Open/close state for the mobile "More" sheet. Plays a short exit before unmounting; closes on navigation or Escape. */

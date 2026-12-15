@@ -243,10 +243,7 @@ a {
 .rail.is-expanded .nav { gap: 2px; }
 .rail.is-expanded .nav a { justify-content: flex-start; gap: 12px; padding: 11px 13px; }
 .rail.is-expanded .nav-count { position: static; margin-left: auto; }
-.rail.is-expanded .rail-foot { align-items: stretch; padding: 12px 10px 0; }
-.rail.is-expanded .shop-name { justify-content: flex-start; }
-.rail.is-expanded .demo-flag { width: fit-content; height: auto; padding: 2px 8px; border: 1px dashed var(--line-strong); border-radius: 999px; background: transparent; color: var(--ink-3); font-size: var(--fs-xs); }
-.rail.is-expanded .rail-signout { justify-content: flex-start; padding-inline: 0; }
+.rail.is-expanded .rail-foot { align-items: stretch; padding: 10px 0 0; }
 
 @keyframes rail-menu-reveal {
   from { opacity: 0; transform: translateY(-5px); }
@@ -280,14 +277,198 @@ a {
   color: var(--ink-3);
 }
 
-.shop-name {
+
+
+/* ---------- Account row and settings menu (foot of the sidebar) ---------- */
+
+.account {
+  position: relative;
+}
+
+.account-trigger {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
+  gap: 10px;
+  width: 100%;
+  padding: 6px;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 150ms var(--ease);
+}
+
+.account-trigger:hover,
+.account-trigger[aria-expanded="true"] {
+  background: var(--bg);
+}
+
+.account-trigger:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.account-avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--brand-grad);
+  color: var(--on-brand);
+  font-weight: 700;
+}
+
+.account-text {
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.rail.is-expanded .account-text {
+  display: flex;
+  flex: 1;
+}
+
+.account-text strong {
+  overflow: hidden;
+  font-size: var(--fs-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-text small {
+  color: var(--ink-3);
+  font-size: var(--fs-xs);
+}
+
+/* The gear shows beside the name; the collapsed rail shows only the avatar. */
+.account-gear {
+  position: relative;
+  display: none;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  color: var(--ink-2);
+}
+
+.rail.is-expanded .account-gear {
+  display: grid;
+}
+
+.account-dot {
+  width: 8px;
+  height: 8px;
+  margin-left: auto;
+  border-radius: 50%;
+  background: var(--warning);
+}
+
+.account-gear .account-dot {
+  position: absolute;
+  top: -1px;
+  right: -1px;
+  margin: 0;
+  box-shadow: 0 0 0 2px #fff;
+}
+
+.rail:not(.is-expanded) .account-trigger[data-alert]::after {
+  content: "";
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--warning);
+  box-shadow: 0 0 0 2px #fff;
+}
+
+.account-menu {
+  position: absolute;
+  z-index: 30;
+  bottom: calc(100% + 8px);
+  left: 0;
+  right: 0;
+  min-width: 220px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 16px 40px rgba(20, 26, 43, 0.14);
+  animation: account-menu-in 160ms var(--ease-out) both;
+}
+
+/* Collapsed rail: open to the side instead of above. */
+.rail:not(.is-expanded) .account-menu {
+  bottom: 0;
+  left: calc(100% + 16px);
+  right: auto;
+}
+
+.account-menu nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.account-menu hr {
+  margin: 6px 4px;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+.account-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.account-item:hover {
+  background: var(--bg);
   color: var(--ink);
 }
 
-.rail-signout { width: 100%; padding-inline: 0; }
+.account-item[aria-current="page"] {
+  background: var(--brand-soft);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.account-item:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: -3px;
+}
+
+@keyframes account-menu-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .account-menu { animation: none; }
+}
 
 .main:has(.chat-page) {
   padding: 0;
@@ -318,15 +499,6 @@ a {
   white-space: nowrap;
 }
 
-.rail .demo-flag {
-  display: block;
-  width: 9px;
-  height: 9px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: var(--warning);
-}
 
 .page-head {
   display: flex;

@@ -1,11 +1,24 @@
-import { Activity, Building2, CalendarClock, LayoutDashboard, LogOut, MessageCircle, PanelLeftClose, PanelLeftOpen, Plug, ShieldCheck, Users } from "lucide-react";
+import {
+  Activity,
+  CalendarClock,
+  LayoutDashboard,
+  LogOut,
+  MessageCircle,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Plug,
+  Settings,
+  ShieldCheck,
+  Store,
+  Users,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { FlowMark } from "../../components/FlowMark";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { usingMocks } from "../../services/api/flowApi";
 import { useSession } from "../auth/SessionProvider";
 import { MobileNav } from "./MobileNav";
-import { useShellData } from "./useShellData";
+import { useAccountMenu, useShellData } from "./useShellData";
 
 const NAV = [
   { to: "/overview", label: "ภาพรวม", Icon: LayoutDashboard },
@@ -14,6 +27,10 @@ const NAV = [
   { to: "/approvals", label: "รออนุมัติ", Icon: ShieldCheck },
   { to: "/brief", label: "Brief", Icon: CalendarClock },
   { to: "/assistants", label: "AI ของธุรกิจ", Icon: Users },
+];
+
+/** Set-up pages, reached from the gear at the foot of the sidebar. */
+const SETTINGS = [
   { to: "/connections", label: "การเชื่อมต่อ", Icon: Plug },
 ];
 
@@ -66,13 +83,7 @@ export function AppShell() {
             </NavLink>
           ))}
         </nav>
-        <div className="rail-foot">
-          {shopName && <span className="shop-name" title={shopName}><Building2 size={17} aria-hidden /><span className="nav-label">{shopName}</span></span>}
-          {usingMocks && <span className="demo-flag" title="ข้อมูลตัวอย่าง"><span className="nav-label">ข้อมูลตัวอย่าง</span></span>}
-          <button type="button" className="btn btn-ghost btn-sm rail-signout" title="ออกจากระบบ" onClick={signOut}>
-            <LogOut size={16} aria-hidden /> <span className="nav-label">ออกจากระบบ</span>
-          </button>
-        </div>
+        <AccountMenu shopName={shopName} setupIncomplete={setupIncomplete} onSignOut={signOut} />
       </aside>
       <MobileNav
         shopName={shopName}
@@ -86,6 +97,62 @@ export function AppShell() {
           <Outlet />
         </div>
       </main>
+    </div>
+  );
+}
+
+interface AccountMenuProps {
+  shopName: string;
+  setupIncomplete: boolean;
+  onSignOut: () => void;
+}
+
+/** Shop name with a gear; the gear opens settings and sign-out. */
+function AccountMenu({ shopName, setupIncomplete, onSignOut }: AccountMenuProps) {
+  const menu = useAccountMenu();
+  const name = shopName || "ร้านของคุณ";
+  return (
+    <div className="rail-foot account" ref={menu.ref}>
+      {menu.open && (
+        <div className="account-menu" id="account-menu">
+          <nav aria-label="ตั้งค่า">
+            {SETTINGS.map(({ to, label, Icon }) => (
+              <NavLink key={to} to={to} className="account-item">
+                <Icon size={18} strokeWidth={1.75} aria-hidden />
+                <span>{label}</span>
+                {to === "/connections" && setupIncomplete && <span className="account-dot" aria-label="ยังตั้งค่าไม่ครบ" />}
+              </NavLink>
+            ))}
+          </nav>
+          <hr />
+          <button type="button" className="account-item" onClick={onSignOut}>
+            <LogOut size={18} strokeWidth={1.75} aria-hidden />
+            <span>ออกจากระบบ</span>
+          </button>
+        </div>
+      )}
+      <button
+        type="button"
+        className="account-trigger"
+        data-alert={setupIncomplete || undefined}
+        aria-expanded={menu.open}
+        aria-controls="account-menu"
+        aria-label={`ตั้งค่า · ${name}`}
+        title="ตั้งค่า"
+        onClick={menu.toggle}
+      >
+        <span className="account-avatar" aria-hidden>
+          <Store size={17} strokeWidth={1.9} />
+        </span>
+        <span className="account-text nav-label">
+          <strong>{name}</strong>
+          {usingMocks && <small>ข้อมูลตัวอย่าง</small>}
+        </span>
+        <span className="account-gear" aria-hidden>
+          <Settings size={19} strokeWidth={1.75} />
+          {setupIncomplete && <span className="account-dot" />}
+        </span>
+      </button>
     </div>
   );
 }

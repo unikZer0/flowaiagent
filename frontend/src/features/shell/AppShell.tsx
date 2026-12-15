@@ -26,11 +26,11 @@ const NAV = [
   { to: "/activity", label: "กิจกรรม", Icon: Activity },
   { to: "/approvals", label: "รออนุมัติ", Icon: ShieldCheck },
   { to: "/brief", label: "Brief", Icon: CalendarClock },
-  { to: "/assistants", label: "AI ของธุรกิจ", Icon: Users },
 ];
 
 /** Set-up pages, reached from the gear at the foot of the sidebar. */
 const SETTINGS = [
+  { to: "/assistants", label: "ผู้ช่วย AI", Icon: Users },
   { to: "/connections", label: "การเชื่อมต่อ", Icon: Plug },
 ];
 
@@ -110,6 +110,8 @@ interface AccountMenuProps {
 /** Shop name with a gear; the gear opens settings and sign-out. */
 function AccountMenu({ shopName, setupIncomplete, onSignOut }: AccountMenuProps) {
   const menu = useAccountMenu();
+  const { pathname } = useLocation();
+  const onSettingsPage = SETTINGS.some(({ to }) => pathname.startsWith(to));
   const name = shopName || "ร้านของคุณ";
   return (
     <div className="rail-foot account" ref={menu.ref}>
@@ -135,6 +137,7 @@ function AccountMenu({ shopName, setupIncomplete, onSignOut }: AccountMenuProps)
         type="button"
         className="account-trigger"
         data-alert={setupIncomplete || undefined}
+        data-current={onSettingsPage || undefined}
         aria-expanded={menu.open}
         aria-controls="account-menu"
         aria-label={`ตั้งค่า · ${name}`}

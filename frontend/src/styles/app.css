@@ -308,6 +308,11 @@ a {
   background: var(--bg);
 }
 
+/* A settings page is open. */
+.account-trigger[data-current] {
+  background: var(--brand-soft);
+}
+
 .account-trigger:focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: 2px;

@@ -8,6 +8,7 @@ import {
   Eye,
   EyeOff,
   HardDrive,
+  Info,
   KeyRound,
   Loader2,
   MessageCircle,
@@ -17,7 +18,7 @@ import { type ReactNode, useState } from "react";
 import { FileSpreadsheet, Network, Sheet, Workflow } from "lucide-react";
 import { ErrorNotice, SkeletonList } from "../../components/StateViews";
 import { usingMocks } from "../../services/api/flowApi";
-import { type ConnectionsModel, type SetupStepId, useConnections } from "./useConnections";
+import { type ConnectionsModel, type GoogleResult, type SetupStepId, useConnections } from "./useConnections";
 import "./Connections.css";
 
 const MORE_SYSTEMS = [
@@ -53,14 +54,7 @@ export function ConnectionsPage() {
         <ErrorNotice message={model.loadError} onRetry={() => void model.reload()} />
       ) : (
         <div className="stack" style={{ gap: 32 }}>
-          {model.googleResult === "connected" && (
-            <p className="notice notice-success" role="status">
-              <Check size={18} aria-hidden /> เชื่อม Google Drive แล้ว
-            </p>
-          )}
-          {model.googleResult === "failed" && (
-            <ErrorNotice message="เชื่อม Google ไม่สำเร็จ ลองอีกครั้ง" />
-          )}
+          <GoogleResultNotice result={model.googleResult} />
           <ConnectionSteps model={model} />
 
           <section className="stack" style={{ gap: 12 }} aria-labelledby="more-title">
@@ -103,11 +97,29 @@ interface StepProps {
   children: ReactNode;
 }
 
+/** The outcome of Google's consent page, shown once on return. */
+export function GoogleResultNotice({ result }: { result: GoogleResult | null }) {
+  if (result === "connected")
+    return (
+      <p className="notice notice-success" role="status">
+        <Check size={18} aria-hidden /> เชื่อม Google Drive แล้ว
+      </p>
+    );
+  if (result === "cancelled")
+    return (
+      <p className="notice notice-info" role="status">
+        <Info size={18} aria-hidden /> ยกเลิกการเชื่อม Google แล้ว กดเชื่อมใหม่ได้ทุกเมื่อ
+      </p>
+    );
+  if (result === "failed") return <ErrorNotice message="เชื่อม Google ไม่สำเร็จ ลองอีกครั้ง" />;
+  return null;
+}
+
 /** The four setup steps. Shared by the connections page and first-run setup. */
 export function ConnectionSteps({ model }: { model: ConnectionsModel }) {
   const { setup } = model;
   const [open, setOpen] = useState<SetupStepId | null>(null);
-  const current = open ?? setup.nextStep;
+  const current = open ?? setup.nextRequired ?? setup.nextStep;
   return (
     <ol className="steps">
       <Step

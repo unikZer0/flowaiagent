@@ -55,6 +55,8 @@ export function useOverview() {
       jobsToday: runs.filter((run) => new Date(run.created_at).toDateString() === new Date().toDateString()).length,
     },
     setupComplete: setup.nextStep === null,
+    setupReady: setup.ready,
+    lineMissing: !setup.line,
     activeAgents,
     departmentFor,
     latestBrief,

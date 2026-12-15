@@ -2,10 +2,20 @@ import { type AiProviderId, aiProvider, isAiProvider } from "./aiProviders";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useResource } from "../../hooks/useResource";
+import { grantDriveTools } from "../assistants/useAssistants";
 import { flowApi } from "../../services/api/flowApi";
 import type { BindingCode, Connection } from "../../types/api";
 
 export type SetupStepId = "line" | "phone" | "google" | "ai";
+
+/** Where to come back to after Google's consent page ("/connections" or "/start"). */
+const GOOGLE_RETURN_KEY = "flow.googleReturn";
+/** Read during render, so it must not change anything; the result handler clears it. */
+export function googleReturnPath(): string {
+  return sessionStorage.getItem(GOOGLE_RETURN_KEY) === "/start" ? "/start" : "/connections";
+}
+
+export type GoogleResult = "connected" | "cancelled" | "failed";
 
 export interface SetupStatus {
   line: Connection | undefined;
@@ -15,6 +25,10 @@ export interface SetupStatus {
   doneCount: number;
   total: number;
   nextStep: SetupStepId | null;
+  /** Assistants can work: an AI key and Google Drive are connected. LINE is extra on top. */
+  ready: boolean;
+  /** The first missing step that `ready` needs, if any. */
+  nextRequired: "google" | "ai" | null;
 }
 
 export function deriveSetup(connections: Connection[] | null): SetupStatus {
@@ -35,6 +49,8 @@ export function deriveSetup(connections: Connection[] | null): SetupStatus {
     doneCount: done.filter(Boolean).length,
     total: done.length,
     nextStep: nextIndex === -1 ? null : order[nextIndex],
+    ready: Boolean(google && ai),
+    nextRequired: !google ? "google" : !ai ? "ai" : null,
   };
 }
 
@@ -45,15 +61,20 @@ export function useConnections() {
   const [errors, setErrors] = useState<Partial<Record<SetupStepId, string>>>({});
   const [bindingCode, setBindingCode] = useState<BindingCode | null>(null);
   const [searchParams, setSearchParams] = useSearchParams();
-  const [googleResult, setGoogleResult] = useState<"connected" | "failed" | null>(null);
+  const [googleResult, setGoogleResult] = useState<GoogleResult | null>(null);
 
   // Coming back from Google sign-in: remember the result once, then clean the address bar.
   const googleParam = searchParams.get("google");
   useEffect(() => {
     if (!googleParam) return;
-    setGoogleResult(googleParam === "connected" ? "connected" : "failed");
+    sessionStorage.removeItem(GOOGLE_RETURN_KEY);
+    const result: GoogleResult = googleParam === "connected" || googleParam === "cancelled" ? googleParam : "failed";
+    setGoogleResult(result);
     setSearchParams({}, { replace: true });
-    void resource.reload();
+    void resource.reload().then(() => {
+      // Assistants made before Drive was connected get the Drive tools now.
+      if (result === "connected") void grantDriveTools();
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [googleParam]);
 
@@ -90,7 +111,10 @@ export function useConnections() {
     },
     getBindingCode: () => run("phone", async () => setBindingCode(await flowApi.createBindingCode())),
     confirmPhone: () => run("phone", () => flowApi.confirmPhoneLinked()),
-    connectGoogle: () => run("google", () => flowApi.connectGoogle()),
+    connectGoogle: () => {
+      sessionStorage.setItem(GOOGLE_RETURN_KEY, window.location.pathname);
+      return run("google", () => flowApi.connectGoogle());
+    },
     connectAi: (provider: AiProviderId, key: string) => {
       if (!key.trim()) {
         setErrors((e) => ({ ...e, ai: "วาง Key ของคุณก่อน" }));

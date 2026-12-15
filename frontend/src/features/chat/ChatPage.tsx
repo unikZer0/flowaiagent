@@ -57,10 +57,17 @@ export function ChatPage() {
             ) : (
               <FlowMessage
                 key={message.id}
-                working={"executionId" in message && isWorking(m.executions[message.executionId])}
+                working={
+                  "executionId" in message && !m.lost[message.executionId] && isWorking(m.executions[message.executionId])
+                }
               >
                 {"error" in message ? (
                   <ErrorNotice message={message.error} />
+                ) : m.lost[message.executionId] && isWorking(m.executions[message.executionId]) ? (
+                  <div className="chat-reply">
+                    <p className="muted">ผู้ช่วยยังทำงานต่ออยู่ แต่หน้านี้ติดตามไม่ได้แล้ว</p>
+                    <Link to="/activity">ดูที่หน้ากิจกรรม</Link>
+                  </div>
                 ) : (
                   <FlowReply execution={m.executions[message.executionId]} />
                 )}

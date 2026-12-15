@@ -10,21 +10,21 @@ import { OverviewPage } from "./features/overview/OverviewPage";
 import { RoutinesPage } from "./features/routines/RoutinesPage";
 import { AppShell } from "./features/shell/AppShell";
 import { OnboardingPage } from "./features/onboarding/OnboardingPage";
-import { deriveSetup } from "./features/connections/useConnections";
+import { deriveSetup, googleReturnPath } from "./features/connections/useConnections";
 import { useResource } from "./hooks/useResource";
 import { flowApi } from "./services/api/flowApi";
 import { ServiceStatus } from "./features/status/ServiceStatus";
 
 /**
- * Where "/" goes. Back from Google sign-in ("/?google=connected|cancelled") opens the connections page;
+ * Where "/" goes. Back from Google ("/?google=connected|cancelled") returns to the page that started it;
  * otherwise owners who haven't finished setup start the guided setup, everyone else sees the overview.
  */
 function Landing() {
   const google = new URLSearchParams(useLocation().search).get("google");
   const connections = useResource(() => flowApi.listConnections());
-  if (google) return <Navigate to={`/connections?google=${encodeURIComponent(google)}`} replace />;
+  if (google) return <Navigate to={`${googleReturnPath()}?google=${encodeURIComponent(google)}`} replace />;
   if (connections.loading) return null;
-  const setupDone = !connections.error && deriveSetup(connections.data).nextStep === null;
+  const setupDone = !connections.error && deriveSetup(connections.data).ready;
   return <Navigate to={setupDone ? "/overview" : "/start"} replace />;
 }
 

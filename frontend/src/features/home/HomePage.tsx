@@ -22,7 +22,7 @@ const STEP_NAMES = {
 
 export function HomePage() {
   const m = useHome();
-  const needsSetup = m.setupLoaded && m.setup.nextStep !== null;
+  const needsSetup = m.setupLoaded && !m.setup.ready;
 
   return (
     <>
@@ -33,7 +33,7 @@ export function HomePage() {
         </div>
       </header>
 
-      {needsSetup && m.setup.nextStep && (
+      {needsSetup && m.setup.nextRequired && (
         <section className="card setup-card" aria-labelledby="setup-title">
           <span className="icon-chip">
             <Plug size={20} aria-hidden />
@@ -44,7 +44,7 @@ export function HomePage() {
             </h2>
             <p className="muted">
               เสร็จแล้ว <span className="num">{m.setup.doneCount}</span> จาก <span className="num">{m.setup.total}</span> ขั้น
-              ขั้นต่อไป: {STEP_NAMES[m.setup.nextStep]}
+              ขั้นต่อไป: {STEP_NAMES[m.setup.nextRequired]}
             </p>
             <div className="setup-bar" aria-hidden>
               <span style={{ width: `${(m.setup.doneCount / m.setup.total) * 100}%` }} />

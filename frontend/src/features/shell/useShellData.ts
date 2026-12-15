@@ -9,7 +9,7 @@ export function useShellData() {
   const approvals = useResource(() => flowApi.listApprovals(), 5000);
   const connections = useResource(() => flowApi.listConnections(), 15000);
   const pendingApprovals = approvals.data?.filter((a) => a.status === "pending").length ?? 0;
-  const setupIncomplete = !connections.loading && deriveSetup(connections.data).nextStep !== null;
+  const setupIncomplete = !connections.loading && !deriveSetup(connections.data).ready;
   return { shopName: company.data?.name ?? "", pendingApprovals, setupIncomplete };
 }
 

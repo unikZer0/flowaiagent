@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useResource } from "../../hooks/useResource";
 import { flowApi } from "../../services/api/flowApi";
 import type { Agent, DepartmentId } from "../../types/api";
@@ -29,6 +29,32 @@ export async function createAssistant(input: AssistantDraft, setup: SetupStatus)
   });
 }
 
+/** True when the assistant cannot use Drive or Docs yet. */
+export const lacksDrive = (agent: Agent) => agent.tool_ids.length === 0;
+
+/**
+ * Gives Drive/Docs tools to assistants created before Google Drive was connected.
+ * Safe to call any time; does nothing without a Google connection. Returns how many were updated.
+ */
+let granting: Promise<number> | null = null;
+export function grantDriveTools(only?: Agent[]): Promise<number> {
+  // One run at a time: two overlapping runs would update the same version and conflict.
+  if (!granting) granting = runGrant(only).finally(() => (granting = null));
+  return granting;
+}
+
+async function runGrant(only?: Agent[]): Promise<number> {
+  const setup = deriveSetup(await flowApi.listConnections());
+  if (!setup.google) return 0;
+  const toolIds = await flowApi.listTools();
+  if (toolIds.length === 0) return 0;
+  const targets = (only ?? (await flowApi.listAgents())).filter(lacksDrive);
+  for (const agent of targets) {
+    await flowApi.updateAgent(agent, { tool_ids: toolIds, connection_ids: [setup.google.id] });
+  }
+  return targets.length;
+}
+
 export interface DepartmentGroup {
   department: Department;
   agents: Agent[];
@@ -48,6 +74,34 @@ export function useAssistants() {
   const [enabling, setEnabling] = useState<DepartmentId | null>(null);
   const [selectedId, setSelectedId] = useState<DepartmentId>("ceo");
   const [groupErrors, setGroupErrors] = useState<Partial<Record<DepartmentId, string>>>({});
+  const [granting, setGranting] = useState<string | null>(null);
+  const [grantError, setGrantError] = useState<string | null>(null);
+
+  // Once Drive is connected, quietly upgrade assistants that were made without it.
+  const autoGranted = useRef(false);
+  const needsGrant = Boolean(setup.google) && (agents.data ?? []).some(lacksDrive);
+  useEffect(() => {
+    if (!needsGrant || autoGranted.current) return;
+    autoGranted.current = true;
+    grantDriveTools()
+      .then((count) => (count > 0 ? agents.reload() : undefined))
+      .catch(() => undefined); // The row offers a manual button if this fails.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [needsGrant]);
+
+  /** Manual retry for one assistant. */
+  async function grantDrive(agent: Agent) {
+    setGranting(agent.id);
+    setGrantError(null);
+    try {
+      await grantDriveTools([agent]);
+      await agents.reload();
+    } catch (err) {
+      setGrantError(err instanceof Error ? err.message : "ให้สิทธิ์ไม่สำเร็จ ลองอีกครั้ง");
+    } finally {
+      setGranting(null);
+    }
+  }
 
   const list = agents.data ?? [];
   const groups: DepartmentGroup[] = [...DEPARTMENTS, departmentOf("other")]
@@ -126,6 +180,10 @@ export function useAssistants() {
     select: setSelectedId,
     activeCount: list.filter((a) => a.active).length,
     aiReady: Boolean(setup.ai),
+    driveConnected: Boolean(setup.google),
+    granting,
+    grantError,
+    grantDrive,
     creating,
     department,
     chooseDepartment,

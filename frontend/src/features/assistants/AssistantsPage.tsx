@@ -1,9 +1,10 @@
 import { Bot, Loader2, Plus } from "lucide-react";
+import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { ErrorNotice, SkeletonList } from "../../components/StateViews";
 import type { Agent } from "../../types/api";
 import { DEPARTMENTS } from "../departments/departments";
-import { type DepartmentGroup, useAssistants } from "./useAssistants";
+import { type DepartmentGroup, lacksDrive, useAssistants } from "./useAssistants";
 import "./Assistants.css";
 
 export function AssistantsPage() {
@@ -90,7 +91,28 @@ function DepartmentSection({ group, m }: { group: DepartmentGroup; m: Model }) {
       {agents.length > 0 ? (
         <ul className="assistant-list">
           {agents.map((agent) => (
-            <AssistantRow key={agent.id} agent={agent} busy={m.toggling === agent.id} onToggle={() => void m.toggle(agent)} />
+            <AssistantRow
+              key={agent.id}
+              agent={agent}
+              busy={m.toggling === agent.id}
+              onToggle={() => void m.toggle(agent)}
+              drive={
+                lacksDrive(agent) && (
+                  <span className="assistant-drive">
+                    <span className="badge badge-warning">ยังใช้ Drive ไม่ได้</span>
+                    {m.driveConnected ? (
+                      <button type="button" className="link-btn" disabled={m.granting === agent.id} onClick={() => void m.grantDrive(agent)}>
+                        {m.granting === agent.id ? "กำลังให้สิทธิ์…" : "ให้สิทธิ์ Drive"}
+                      </button>
+                    ) : (
+                      <Link className="link-btn" to="/connections">
+                        เชื่อม Google Drive
+                      </Link>
+                    )}
+                  </span>
+                )
+              }
+            />
           ))}
         </ul>
       ) : (
@@ -116,6 +138,8 @@ function DepartmentSection({ group, m }: { group: DepartmentGroup; m: Model }) {
         </div>
       )}
 
+      {agents.length > 0 && m.grantError && <ErrorNotice message={m.grantError} />}
+
       {d.example.ask && (
         <figure className="dept-chat" aria-label={`ตัวอย่างการคุยกับ${d.template.name} ใน LINE`}>
           <figcaption>ตัวอย่าง</figcaption>
@@ -135,7 +159,15 @@ function DepartmentSection({ group, m }: { group: DepartmentGroup; m: Model }) {
   );
 }
 
-function AssistantRow({ agent, busy, onToggle }: { agent: Agent; busy: boolean; onToggle: () => void }) {
+interface AssistantRowProps {
+  agent: Agent;
+  busy: boolean;
+  onToggle: () => void;
+  /** Shown when the assistant cannot use Drive yet. */
+  drive?: ReactNode;
+}
+
+function AssistantRow({ agent, busy, onToggle, drive }: AssistantRowProps) {
   return (
     <li className="card assistant">
       <span className="icon-chip ai">
@@ -144,6 +176,7 @@ function AssistantRow({ agent, busy, onToggle }: { agent: Agent; busy: boolean; 
       <div className="stack" style={{ gap: 4, minWidth: 0, flex: 1 }}>
         <h3 className="assistant-name">{agent.name}</h3>
         <p className="assistant-brief">{agent.instructions}</p>
+        {drive}
       </div>
       <label className="switch">
         <input type="checkbox" role="switch" checked={agent.active} disabled={busy} onChange={onToggle} />

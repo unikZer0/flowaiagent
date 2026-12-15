@@ -1,20 +1,36 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useResource } from "../../hooks/useResource";
 import { flowApi } from "../../services/api/flowApi";
 import type { DepartmentId } from "../../types/api";
-import { createAssistant } from "../assistants/useAssistants";
+import { createAssistant, grantDriveTools } from "../assistants/useAssistants";
 import { useConnections } from "../connections/useConnections";
 import { departmentOf } from "../departments/departments";
 
 export type OnboardingStep = 0 | 1 | 2;
 export const STEP_LABELS = ["เลือกผู้ช่วย", "เชื่อมต่อ", "พร้อมใช้"] as const;
 
+// Survives the trip to Google's consent page, so setup resumes where the owner left it.
+const PROGRESS_KEY = "flow.onboarding";
+function savedProgress(): { step: OnboardingStep; picked: DepartmentId[] } | null {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(PROGRESS_KEY) ?? "null");
+    return saved && (saved.step === 0 || saved.step === 1) && Array.isArray(saved.picked) ? saved : null;
+  } catch {
+    return null;
+  }
+}
+
 /** First-run setup: pick assistants, connect, then switch the picked assistants on. */
 export function useOnboarding() {
   const connections = useConnections();
   const agents = useResource(() => flowApi.listAgents());
-  const [step, setStep] = useState<OnboardingStep>(0);
-  const [picked, setPicked] = useState<DepartmentId[]>(["ceo"]);
+  const [step, setStep] = useState<OnboardingStep>(() => savedProgress()?.step ?? 0);
+  const [picked, setPicked] = useState<DepartmentId[]>(() => savedProgress()?.picked ?? ["ceo"]);
+
+  useEffect(() => {
+    if (step === 2) sessionStorage.removeItem(PROGRESS_KEY);
+    else sessionStorage.setItem(PROGRESS_KEY, JSON.stringify({ step, picked }));
+  }, [step, picked]);
   const [finishing, setFinishing] = useState(false);
   const [finishError, setFinishError] = useState<string | null>(null);
 
@@ -35,6 +51,8 @@ export function useOnboarding() {
         const d = departmentOf(id);
         await createAssistant({ ...d.template, department: id }, setup);
       }
+      // Assistants that already existed without Drive get it too.
+      await grantDriveTools();
       await agents.reload();
     } catch (err) {
       setFinishError(err instanceof Error ? err.message : "เปิดผู้ช่วยไม่สำเร็จ ลองอีกครั้ง");
@@ -51,7 +69,7 @@ export function useOnboarding() {
     picked,
     togglePick,
     connections,
-    setupDone: connections.setup.nextStep === null,
+    setupDone: connections.setup.ready,
     aiReady: Boolean(connections.setup.ai),
     finish,
     finishing,

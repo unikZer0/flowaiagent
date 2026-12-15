@@ -311,16 +311,26 @@ export const mockApi = {
     return clone(store.agents);
   },
 
-  async createAgent(input: Pick<Agent, "name" | "instructions" | "department">) {
+  async createAgent(input: Partial<Agent> & Pick<Agent, "name" | "instructions">) {
     await wait(500);
     const agent: Agent = {
       ...store.agents[0],
+      tool_ids: [],
+      connection_ids: [],
       ...input,
       id: nextId("ag"),
       active: true,
       version: 1,
     };
     store.agents.push(agent);
+    return clone(agent);
+  },
+
+  async updateAgent(id: string, body: Partial<Agent>) {
+    await wait(300);
+    const agent = store.agents.find((a) => a.id === id);
+    if (!agent) throw Object.assign(new Error("ไม่พบผู้ช่วยนี้"), { status: 404 });
+    Object.assign(agent, body, { version: agent.version + 1 });
     return clone(agent);
   },
 

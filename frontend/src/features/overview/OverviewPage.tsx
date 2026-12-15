@@ -50,8 +50,8 @@ export function OverviewPage() {
               label="การเชื่อมต่อ"
               value={m.metrics.setupDone}
               of={m.metrics.setupTotal}
-              note={m.setupComplete ? "ครบแล้ว" : "ยังตั้งค่าไม่ครบ"}
-              warn={!m.setupComplete}
+              note={m.setupComplete ? "ครบแล้ว" : !m.setupReady ? "ยังตั้งค่าไม่ครบ" : m.lineMissing ? "ยังไม่ได้เชื่อม LINE" : "ยังไม่ได้ผูกมือถือ"}
+              warn={!m.setupReady}
             />
             <Metric
               to="/approvals"

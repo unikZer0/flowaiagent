@@ -2,7 +2,7 @@ import { ArrowLeft, ArrowRight, Check, Loader2, MessageCircle } from "lucide-rea
 import { Link } from "react-router-dom";
 import { FlowMark } from "../../components/FlowMark";
 import { ErrorNotice, SkeletonList } from "../../components/StateViews";
-import { ConnectionSteps } from "../connections/ConnectionsPage";
+import { ConnectionSteps, GoogleResultNotice } from "../connections/ConnectionsPage";
 import { DEPARTMENTS } from "../departments/departments";
 import { STEP_LABELS, useOnboarding } from "./useOnboarding";
 import "../connections/Connections.css";
@@ -75,7 +75,10 @@ export function OnboardingPage() {
             {m.connections.loading ? (
               <SkeletonList rows={4} height={84} />
             ) : (
-              <ConnectionSteps model={m.connections} />
+              <div className="stack" style={{ gap: 16 }}>
+                <GoogleResultNotice result={m.connections.googleResult} />
+                <ConnectionSteps model={m.connections} />
+              </div>
             )}
             <div className="onb-actions">
               <button type="button" className="btn btn-ghost" onClick={() => m.setStep(0)}>

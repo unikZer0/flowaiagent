@@ -415,3 +415,30 @@
 .dept-nav-item {
   padding-block: 14px;
 }
+
+/* Assistant made before Drive was connected. */
+.assistant-drive {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.link-btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.link-btn:disabled {
+  color: var(--ink-3);
+  cursor: progress;
+}

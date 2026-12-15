@@ -204,6 +204,26 @@ export const flowApi = {
     return { ...agent, department };
   },
 
+  /** Replaces an agent's configuration (PUT, If-Match version). Sends only the fields the backend accepts. */
+  async updateAgent(agent: Agent, changes: Partial<AgentInput>): Promise<Agent> {
+    const next = { ...agent, ...changes };
+    const body = {
+      name: next.name,
+      instructions: next.instructions,
+      model_connection_id: next.model_connection_id,
+      model: next.model,
+      tool_ids: next.tool_ids,
+      connection_ids: next.connection_ids,
+    };
+    if (usingMocks) return fromMock(() => mockApi.updateAgent(agent.id, body));
+    const updated = await apiRequest<Agent>(`/agents/${agent.id}`, {
+      method: "PUT",
+      headers: { "If-Match": `"${agent.version}"` },
+      body,
+    });
+    return { ...updated, department: agent.department };
+  },
+
   setAgentActive(agent: Agent, active: boolean): Promise<Agent | undefined> {
     if (usingMocks) return fromMock(() => mockApi.setAgentActive(agent.id, active));
     return apiRequest<Agent>(`/agents/${agent.id}/activation`, {

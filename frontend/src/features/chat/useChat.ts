@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useResource } from "../../hooks/useResource";
+import { ApiError } from "../../services/api/apiClient";
 import { flowApi, usingMocks } from "../../services/api/flowApi";
 import type { Execution } from "../../types/api";
 
@@ -13,6 +14,8 @@ const WORKING: Execution["status"][] = ["queued", "running", "verifying"];
 export const isWorking = (execution?: Execution) => !execution || WORKING.includes(execution.status);
 
 const POLL_MS = usingMocks ? 900 : 2000;
+/** Stop following a job after this many failed checks in a row. */
+const MAX_FAILURES = 5;
 
 export function useChat() {
   const agents = useResource(() => flowApi.listAgents());
@@ -23,6 +26,9 @@ export function useChat() {
   const [executions, setExecutions] = useState<Record<string, Execution>>({});
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** Jobs the page could not follow; the chat stops "thinking" for them. */
+  const [lost, setLost] = useState<Record<string, true>>({});
+  const failures = useRef<Record<string, number>>({});
   const selectedAgent = activeAgents.find((agent) => agent.id === selectedAgentId) ?? activeAgents[0];
 
   useEffect(() => {
@@ -32,15 +38,36 @@ export function useChat() {
   // Follow every job that is still running until it finishes or needs the owner.
   const executionsRef = useRef(executions);
   executionsRef.current = executions;
-  const pending = Object.values(executions).filter(isWorking).map((e) => e.id).join(",");
+  const lostRef = useRef(lost);
+  lostRef.current = lost;
+  const following = (e: Execution) => isWorking(e) && !lostRef.current[e.id];
+  const pending = Object.values(executions)
+    .filter((e) => isWorking(e) && !lost[e.id])
+    .map((e) => e.id)
+    .join(",");
   const refresh = useCallback(async () => {
-    const ids = Object.values(executionsRef.current).filter(isWorking).map((e) => e.id);
-    const updates = await Promise.all(ids.map((id) => flowApi.getExecution(id).catch(() => null)));
+    const ids = Object.values(executionsRef.current).filter(following).map((e) => e.id);
+    const results = await Promise.all(
+      ids.map((id) =>
+        flowApi.getExecution(id).then(
+          (execution) => ({ id, execution, gone: false }),
+          // A missing endpoint will not start working on the next try.
+          (err: unknown) => ({ id, execution: null, gone: err instanceof ApiError && err.code === "NOT_AVAILABLE" }),
+        ),
+      ),
+    );
+    const newlyLost: string[] = [];
+    for (const { id, execution, gone } of results) {
+      failures.current[id] = execution ? 0 : (failures.current[id] ?? 0) + 1;
+      if (gone || failures.current[id] >= MAX_FAILURES) newlyLost.push(id);
+    }
+    if (newlyLost.length > 0) setLost((current) => ({ ...current, ...Object.fromEntries(newlyLost.map((id) => [id, true as const])) }));
     setExecutions((current) => {
       const next = { ...current };
-      for (const update of updates) if (update) next[update.id] = update;
+      for (const { execution } of results) if (execution) next[execution.id] = execution;
       return next;
     });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
     if (!pending) return;
@@ -82,6 +109,7 @@ export function useChat() {
     setDraft,
     messages,
     executions,
+    lost,
     sending,
     error,
     send,

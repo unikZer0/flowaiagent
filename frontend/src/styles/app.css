@@ -23,7 +23,8 @@
   --brand-hover: #2f5ef0;
   --brand-soft: #eaf0ff;
   --brand-line: #b9cbff;
-  --brand-grad: linear-gradient(135deg, #6a4dff 0%, #3a74ff 52%, #22c4ec 100%);
+  /* Solid brand fill (no gradient). Kept as a variable so every brand surface stays in step. */
+  --brand-grad: #3a74ff;
   --on-brand: #ffffff;
 
   --radius: 15px;
@@ -60,10 +61,7 @@
 body {
   margin: 0;
   min-height: 100vh;
-  background:
-    radial-gradient(ellipse at 85% 0%, rgba(90, 110, 255, 0.12), transparent 36rem),
-    radial-gradient(ellipse at 15% 100%, rgba(34, 196, 236, 0.1), transparent 40rem),
-    var(--bg);
+  background: var(--bg);
 }
 
 ::selection {

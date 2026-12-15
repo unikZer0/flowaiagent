@@ -44,7 +44,6 @@ export function ChatPage() {
 
   return (
     <section className={`chat-page${hasMessages ? " has-messages" : ""}`}>
-      <div className="chat-ambient" aria-hidden />
       {hasMessages ? (
         <div className="chat-thread" role="log" aria-label="บทสนทนา" aria-live="polite">
           {m.messages.map((message) =>

@@ -124,7 +124,7 @@
 
 .onb-dept[aria-pressed="true"] {
   border-color: var(--brand);
-  background: linear-gradient(150deg, var(--brand-soft), var(--surface) 70%);
+  background: var(--brand-soft);
 }
 
 .onb-dept-icon {

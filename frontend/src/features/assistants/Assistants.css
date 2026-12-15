@@ -208,7 +208,7 @@
 }
 
 .dept-nav-item[aria-pressed="true"] {
-  background: linear-gradient(100deg, #e8eeff, rgba(232, 238, 255, 0.2));
+  background: #e8eeff;
   color: var(--ink);
 }
 

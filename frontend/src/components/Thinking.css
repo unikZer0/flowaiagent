@@ -15,8 +15,8 @@
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: conic-gradient(from 0deg, #6a4dff, #3a74ff, #22c4ec, #6a4dff);
-  animation: thinking-spin 1.6s linear infinite, thinking-breathe 2.4s ease-in-out infinite;
+  background: var(--brand);
+  animation: thinking-breathe 2.4s ease-in-out infinite;
 }
 
 /* Soft glow that swells with the orb. */
@@ -25,18 +25,14 @@
   position: absolute;
   inset: -5px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(58, 116, 255, 0.35), transparent 70%);
+  box-shadow: 0 0 0 4px rgba(58, 116, 255, 0.18);
   animation: thinking-breathe 2.4s ease-in-out infinite;
 }
 
-/* Light sweeps across the words. */
+/* The words pulse gently while the assistant works. */
 .thinking-label {
-  background: linear-gradient(90deg, var(--ink-2) 0%, var(--ink-2) 35%, var(--brand) 50%, var(--ink-2) 65%, var(--ink-2) 100%);
-  background-size: 250% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  animation: thinking-sheen 2.2s linear infinite, fade-in 240ms var(--ease-out) both;
+  color: var(--ink-2);
+  animation: thinking-pulse 1.8s ease-in-out infinite, fade-in 240ms var(--ease-out) both;
 }
 
 .thinking-dots {
@@ -57,18 +53,15 @@
 .thinking-dots i:nth-child(2) { animation-delay: 150ms; }
 .thinking-dots i:nth-child(3) { animation-delay: 300ms; }
 
-@keyframes thinking-spin {
-  to { rotate: 360deg; }
-}
 
 @keyframes thinking-breathe {
   0%, 100% { scale: 0.9; }
   50% { scale: 1.08; }
 }
 
-@keyframes thinking-sheen {
-  from { background-position: 100% 0; }
-  to { background-position: -150% 0; }
+@keyframes thinking-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
 }
 
 @keyframes thinking-bounce {
@@ -85,8 +78,6 @@
 
   .thinking-label {
     animation: fade-in 240ms linear both;
-    background: none;
-    color: var(--ink-2);
   }
 
   .thinking-dots i { opacity: 0.6; }

@@ -271,3 +271,24 @@
     transform: none;
   }
 }
+
+/* Narrow phones: only the current step keeps its label so the steps fit on one line. */
+@media (max-width: 420px) {
+  .onb-progress {
+    gap: 6px;
+  }
+
+  .onb-progress li + li::before {
+    width: 14px;
+  }
+
+  .onb-progress li:not(.is-current) {
+    font-size: 0;
+    gap: 0;
+  }
+
+  .onb-progress li:not(.is-current) + li::before,
+  .onb-progress li + li:not(.is-current)::before {
+    margin-right: 6px;
+  }
+}

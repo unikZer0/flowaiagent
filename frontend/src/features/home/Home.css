@@ -497,6 +497,11 @@ a.result:hover {
   .recent-text {
     white-space: normal;
   }
+
+  .recent-meta {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
 }
 
 .job-badges {
@@ -517,4 +522,11 @@ a.result:hover {
 
 .recent-head .section-title {
   margin: 0;
+}
+
+@media (max-width: 420px) {
+  .job-head {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
 }

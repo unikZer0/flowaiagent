@@ -89,10 +89,14 @@
   align-items: center;
   gap: 8px;
   min-width: 0;
-  padding: 8px 12px;
+  padding: 4px 12px;
   border-radius: 999px;
   color: var(--ink-2);
   transition: background-color 150ms var(--ease);
+}
+
+.chat-agent-select-wrap:focus-within {
+  box-shadow: 0 0 0 2px var(--brand);
 }
 
 .chat-agent-select-wrap:hover {
@@ -102,6 +106,7 @@
 .chat-agent-select-wrap select {
   min-width: 0;
   max-width: 260px;
+  min-height: 36px;
   border: 0;
   outline: 0;
   background: transparent;
@@ -391,4 +396,24 @@ a.chat-result:hover {
 
 .chat-reply-text {
   white-space: pre-wrap;
+}
+
+/* Phones held sideways: little height, so keep the composer in view. */
+@media (max-height: 500px) and (orientation: landscape) {
+  .chat-page {
+    min-height: 0;
+    padding: 12px 8px 20px;
+  }
+
+  .chat-welcome {
+    margin-bottom: 14px;
+  }
+
+  .chat-welcome h1 {
+    font-size: 1.5rem;
+  }
+
+  .chat-welcome p {
+    margin-top: 4px;
+  }
 }

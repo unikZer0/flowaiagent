@@ -442,3 +442,9 @@
   color: var(--ink-3);
   cursor: progress;
 }
+
+.dept-chat-ai > div,
+.assistant-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

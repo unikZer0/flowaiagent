@@ -133,3 +133,21 @@ Uses the backend on `main` as it is:
 
 The LINE button uses a stand-in icon; replace it with the official LINE Login button asset
 (LINE's brand guidelines) before going live.
+
+## One chat per agent
+
+The chat page has a tab for each active agent, and each agent keeps its own conversation
+(`/chat?agent=<id>` opens one directly). It still uses only `POST .../messages` and `GET` execution.
+
+There is no conversation endpoint yet, so threads live in the browser tab (`sessionStorage`,
+key `flow.chat.v1`) and are gone on another device or after the tab closes. To keep them, the backend
+could add:
+
+- `GET /api/v1/agents/{id}/conversation`: the messages and execution ids for that agent and user.
+- `DELETE` on the same path for "เริ่มแชตใหม่".
+
+Later: let one agent ask another (`@Sales` from the CEO chat) and return the answer as a card.
+
+Question for the backend: can a message be sent as **Chat** (answer straight away, no files) or **Task**
+(work in the background, show in activity, notify on LINE when done)? If so, the frontend will add a
+Chat / Task toggle above the composer. Until then every message runs as a task, as it does now.

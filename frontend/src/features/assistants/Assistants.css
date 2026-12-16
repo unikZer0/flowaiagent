@@ -448,3 +448,11 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+
+.assistant-chat {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  text-decoration: none;
+}

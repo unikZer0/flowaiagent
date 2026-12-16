@@ -6,9 +6,10 @@ import {
   Copy,
   ExternalLink,
   FileSearch2,
+  ChevronDown,
   ListChecks,
-  Pencil,
-  Workflow,
+  RotateCcw,
+  type LucideIcon,
 } from "lucide-react";
 import { Link, useOutletContext } from "react-router-dom";
 import { ErrorNotice, SkeletonList } from "../../components/StateViews";
@@ -16,11 +17,9 @@ import { EXECUTION_STATUS, StatusBadge } from "../../components/StatusBadge";
 import { Thinking } from "../../components/Thinking";
 import { ToolIcon } from "../../components/ToolIcon";
 import { documentLink } from "../../services/documentLink";
-import type { Execution, Task } from "../../types/api";
-import { ReplyText } from "./ReplyText";
-import { ChatApproval } from "./ChatApproval";
-import { ScheduleCard } from "./ScheduleCard";
-import { isWorking, type useChat } from "./useChat";
+import type { Agent, Execution } from "../../types/api";
+import { departmentOf } from "../departments/departments";
+import { isWorking, useChat } from "./useChat";
 import "./Chat.css";
 
 const SUGGESTIONS = [
@@ -36,9 +35,17 @@ export function ChatPage() {
   const [copyNotice, setCopyNotice] = useState<{ id: string; ok: boolean }>();
   const hasMessages = m.messages.length > 0;
   const { activeAgents, selectedAgent, sending, draft } = m;
-  const waiting = sending || Object.values(m.executions).some((execution) =>
-    execution.agent_id === selectedAgent?.id && isWorking(execution) && !m.lost[execution.id],
-  );
+  const department = selectedAgent ? departmentOf(selectedAgent.department) : undefined;
+  const AgentIcon = department?.Icon ?? FileSearch2;
+  // The agent's own department example comes first, so each chat starts with something it is good at.
+  const suggestions = department?.example.ask
+    ? [{ text: department.example.ask, Icon: department.Icon }, ...SUGGESTIONS]
+    : SUGGESTIONS;
+
+  // Switching agents opens that agent's conversation, ready to type.
+  useEffect(() => {
+    if (selectedAgent) inputRef.current?.focus({ preventScroll: true });
+  }, [selectedAgent?.id]);
 
   // Keep the newest progress in view as steps arrive.
   useEffect(() => {
@@ -67,6 +74,16 @@ export function ChatPage() {
 
   return (
     <section className={`chat-page${hasMessages ? " has-messages" : ""}`}>
+      {/* Pinned at the top: the messages scroll underneath, the agent choice stays in view. */}
+      {(activeAgents.length > 1 || (hasMessages && activeAgents.length > 0)) && (
+        <AgentSwitcher
+          agents={activeAgents}
+          selectedId={selectedAgent?.id}
+          busy={m.agentBusy}
+          onSelect={m.selectAgent}
+          onRestart={hasMessages && !sending ? m.clearThread : undefined}
+        />
+      )}
       {hasMessages ? (
         <div ref={thread} className="chat-thread" role="log" aria-label="บทสนทนา" aria-live="polite">
           {m.messages.map((message) =>
@@ -90,6 +107,7 @@ export function ChatPage() {
             ) : (
               <FlowMessage
                 key={message.id}
+                Icon={AgentIcon}
                 working={
                   "executionId" in message && !m.lost[message.executionId] && isWorking(m.executions[message.executionId])
                 }
@@ -112,15 +130,16 @@ export function ChatPage() {
             ),
           )}
           {sending && (
-            <FlowMessage working>
+            <FlowMessage Icon={AgentIcon} working>
               <Thinking />
             </FlowMessage>
           )}
+          <div ref={threadEnd} className="chat-thread-end" />
         </div>
       ) : (
         <div className="chat-welcome">
-          <h1>วันนี้อยากจัดการงานอะไร?</h1>
-          <p>ถาม สั่งงาน หรือมอบหมายงานให้ธุรกิจของคุณ</p>
+          <h1>{selectedAgent ? `คุยกับ ${selectedAgent.name}` : "วันนี้อยากจัดการงานอะไร?"}</h1>
+          <p>{department?.summary || "ถาม สั่งงาน หรือมอบหมายงานให้ธุรกิจของคุณ"}</p>
         </div>
       )}
 
@@ -148,22 +167,14 @@ export function ChatPage() {
                 if (!waiting) void m.send();
               }
             }}
-            placeholder="พิมพ์คำถามหรือสิ่งที่อยากให้ช่วยทำ…"
+            placeholder={selectedAgent ? `พิมพ์ถึง ${selectedAgent.name}…` : "พิมพ์คำถามหรือสิ่งที่อยากให้ช่วยทำ…"}
             aria-label="พิมพ์คำถามหรือคำสั่งงาน"
             disabled={activeAgents.length === 0}
           />
           <div className="chat-composer-foot">
-            <span className="chat-agent-select-wrap">
-              <Workflow size={16} aria-hidden />
-              <select
-                aria-label="เลือก Agent"
-                value={selectedAgent?.id ?? ""}
-                onChange={(event) => m.selectAgent(event.target.value)}
-                disabled={activeAgents.length === 0}
-              >
-                {activeAgents.length === 0 ? <option value="">ยังไม่มี Agent</option> : null}
-                {activeAgents.map((agent) => <option key={agent.id} value={agent.id}>{agent.name}</option>)}
-              </select>
+            <span className="chat-agent-current">
+              <AgentIcon size={16} aria-hidden />
+              {selectedAgent ? `ส่งถึง ${selectedAgent.name}` : "ยังไม่มี Agent"}
             </span>
             <button type="submit" className="chat-send" disabled={!draft.trim() || waiting || !selectedAgent} aria-label="ส่งข้อความ">
               <ArrowUp size={21} strokeWidth={2.2} aria-hidden />
@@ -174,7 +185,7 @@ export function ChatPage() {
         {!hasMessages && (
           <>
             <div className="chat-suggestions" aria-label="ลองเริ่มจากคำสั่งเหล่านี้">
-              {SUGGESTIONS.map(({ text, Icon }) => (
+              {suggestions.map(({ text, Icon }) => (
                 <button key={text} type="button" onClick={() => { m.setDraft(text); inputRef.current?.focus(); }}>
                   <Icon size={17} aria-hidden />
                   <span>{text}</span>
@@ -188,11 +199,75 @@ export function ChatPage() {
   );
 }
 
-function FlowMessage({ working, children }: { working: boolean; children: ReactNode }) {
+interface AgentSwitcherProps {
+  agents: Agent[];
+  selectedId?: string;
+  busy: (id: string) => boolean;
+  onSelect: (id: string) => void;
+  /** Shown only when the open chat has messages to clear. */
+  onRestart?: () => void;
+}
+
+/** How many agents show before the rest fold under "เพิ่มเติม". */
+const VISIBLE_AGENTS = 4;
+
+/**
+ * One quiet pill per agent, just above the composer. Each opens that agent's own conversation;
+ * a dot means it is still working. With many agents, the rest fold under "เพิ่มเติม"
+ * (the open agent always stays visible).
+ */
+function AgentSwitcher({ agents, selectedId, busy, onSelect, onRestart }: AgentSwitcherProps) {
+  const [expanded, setExpanded] = useState(false);
+  const folds = agents.length > VISIBLE_AGENTS + 1;
+  let shown = agents;
+  if (folds && !expanded) {
+    shown = agents.slice(0, VISIBLE_AGENTS);
+    const selected = agents.find((agent) => agent.id === selectedId);
+    if (selected && !shown.includes(selected)) shown = [...shown.slice(0, VISIBLE_AGENTS - 1), selected];
+  }
+  return (
+    <div className="chat-agents">
+      {/* With one agent there is nothing to choose, so only the restart button shows. */}
+      {agents.length > 1 && (
+        <div className="chat-agent-tabs" role="group" aria-label="เลือก Agent ที่จะคุยด้วย">
+          {shown.map((agent) => {
+            const { Icon } = departmentOf(agent.department);
+            return (
+              <button
+                key={agent.id}
+                type="button"
+                className="chat-agent-tab"
+                aria-pressed={agent.id === selectedId}
+                onClick={() => onSelect(agent.id)}
+              >
+                <Icon size={16} aria-hidden />
+                <span>{agent.name}</span>
+                {busy(agent.id) && <span className="chat-agent-dot" role="img" aria-label="กำลังทำงาน" />}
+              </button>
+            );
+          })}
+          {folds && (
+            <button type="button" className="chat-agent-more" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+              <ChevronDown size={16} aria-hidden />
+              {expanded ? "ย่อ" : `เพิ่มเติม (${agents.length - shown.length})`}
+            </button>
+          )}
+        </div>
+      )}
+      {onRestart && (
+        <button type="button" className="chat-restart" onClick={onRestart} aria-label="เริ่มแชตใหม่กับ Agent นี้" title="เริ่มแชตใหม่">
+          <RotateCcw size={16} aria-hidden />
+        </button>
+      )}
+    </div>
+  );
+}
+
+function FlowMessage({ Icon, working, children }: { Icon: LucideIcon; working: boolean; children: ReactNode }) {
   return (
     <article className="chat-message is-flow">
       <span className={`chat-avatar${working ? " is-thinking" : ""}`} aria-hidden>
-        <Workflow size={17} />
+        <Icon size={17} />
       </span>
       <div className="chat-message-content">{children}</div>
     </article>

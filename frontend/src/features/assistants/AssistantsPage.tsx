@@ -1,4 +1,4 @@
-import { Bot, Loader2, Plus } from "lucide-react";
+import { Bot, Loader2, MessageCircle, Plus } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { ErrorNotice, SkeletonList } from "../../components/StateViews";
@@ -198,7 +198,11 @@ function AssistantRow({ agent, busy, onToggle, drive, modelSelector }: Assistant
         <h3 className="assistant-name">{agent.name}</h3>
         <p className="assistant-brief">{agent.instructions}</p>
         {drive}
-        {modelSelector}
+        {agent.active && (
+          <Link className="link-btn assistant-chat" to={`/chat?agent=${encodeURIComponent(agent.id)}`}>
+            <MessageCircle size={15} aria-hidden /> คุยกับผู้ช่วยนี้
+          </Link>
+        )}
       </div>
       <label className="switch">
         <input type="checkbox" role="switch" checked={agent.active} disabled={busy} onChange={onToggle} />

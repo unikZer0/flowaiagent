@@ -107,35 +107,21 @@
   gap: 12px;
 }
 
-.chat-agent-select-wrap {
+.chat-agent-current {
   display: inline-flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
-  padding: 4px 12px;
-  border-radius: 999px;
-  color: var(--ink-2);
-  transition: background-color 150ms var(--ease);
-}
-
-.chat-agent-select-wrap:focus-within {
-  box-shadow: 0 0 0 2px var(--brand);
-}
-
-.chat-agent-select-wrap:hover {
-  background: rgba(92, 104, 109, 0.08);
-}
-
-.chat-agent-select-wrap select {
-  min-width: 0;
-  max-width: 260px;
-  min-height: 36px;
-  border: 0;
-  outline: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
+  padding: 4px 4px;
+  color: var(--ink-3);
   font-size: var(--fs-sm);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.chat-agent-current svg {
+  flex: none;
 }
 
 .chat-send {
@@ -347,13 +333,8 @@
     border-radius: 25px;
   }
 
-  .chat-agent-select-wrap {
+  .chat-agent-current {
     max-width: calc(100% - 54px);
-    padding-left: 4px;
-  }
-
-  .chat-agent-select-wrap select {
-    max-width: 180px;
   }
 
   .chat-message-content {
@@ -549,4 +530,273 @@ a.chat-result:hover {
   .chat-welcome p {
     margin-top: 4px;
   }
+}
+
+/* ---------- One conversation per agent ---------- */
+
+/* Quiet pills just above the composer: the open agent gets a soft pill, the rest are plain text. */
+.chat-agents {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  flex: none;
+  width: min(100%, 820px);
+  margin: 0 auto 8px;
+  padding-inline: 44px;
+}
+
+/* Before the first message: the pills sit at the top and the greeting and composer stay centred below. */
+.chat-page:not(.has-messages) .chat-agents {
+  margin-bottom: auto;
+}
+
+.chat-page:not(.has-messages) .chat-compose-wrap {
+  margin-bottom: auto;
+}
+
+.chat-agent-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.chat-agent-tab,
+.chat-agent-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 6px 16px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-3);
+  font: inherit;
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 150ms var(--ease), color 150ms var(--ease);
+}
+
+.chat-agent-tab:hover,
+.chat-agent-more:hover {
+  color: var(--ink);
+}
+
+.chat-agent-tab[aria-pressed="true"] {
+  background: rgba(255, 255, 255, 0.85);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: 0 4px 14px rgba(92, 104, 109, 0.12);
+}
+
+.chat-agent-tab[aria-pressed="true"] svg {
+  color: var(--brand);
+}
+
+.chat-agent-tab:focus-visible,
+.chat-agent-more:focus-visible,
+.chat-restart:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+.chat-agent-more svg {
+  transition: transform 150ms var(--ease);
+}
+
+.chat-agent-more[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+.chat-agent-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--brand);
+  animation: chat-dot 1.4s ease-in-out infinite;
+}
+
+@keyframes chat-dot {
+  50% { opacity: 0.3; }
+}
+
+.chat-restart {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+
+.chat-restart:hover {
+  background: rgba(92, 104, 109, 0.08);
+  color: var(--ink);
+}
+
+/* Phones: one row that scrolls sideways, so the composer does not move down. */
+@media (max-width: 560px) {
+  .chat-agents {
+    justify-content: flex-start;
+    padding-inline: 0 42px;
+  }
+
+  .chat-agent-tabs {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .chat-agent-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .chat-agent-tab,
+  .chat-agent-more {
+    flex: none;
+    padding-inline: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-agent-dot {
+    animation: none;
+  }
+}
+
+/* ---------- Composer like a messaging app ---------- */
+
+/* The box grows with the text (no drag handle), up to a few lines, then scrolls. */
+.chat-composer textarea {
+  resize: none;
+  field-sizing: content;
+}
+
+/* Phones: one slim row, text and send button side by side, as in ChatGPT and Gemini.
+   The agent pills above already say who will get the message, so the "ส่งถึง…" line goes. */
+@media (max-width: 560px) {
+  .chat-composer {
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+    padding: 6px 6px 6px 18px;
+    border-radius: 28px;
+  }
+
+  .chat-composer:focus-within {
+    transform: none;
+  }
+
+  .chat-composer-foot {
+    display: contents;
+  }
+
+  .chat-agent-current {
+    display: none;
+  }
+
+  .chat-composer textarea {
+    flex: 1;
+    min-width: 0;
+    min-height: 44px;
+    max-height: 132px;
+    padding: 10px 0;
+    font-size: 1rem;
+  }
+
+  .chat-send {
+    width: 44px;
+    height: 44px;
+  }
+
+
+  .chat-agent-tab,
+  .chat-agent-more {
+    min-height: 36px;
+  }
+
+  .chat-restart {
+    width: 36px;
+    height: 36px;
+  }
+}
+
+/* ---------- Only the messages scroll ---------- */
+
+/* Once there is a conversation the page stops scrolling: the chat fills the space between
+   the top bar and the bottom of the screen, the messages scroll inside it, and the agent pills
+   and composer stay put underneath — the same as ChatGPT and Gemini. */
+/* ".main" so this beats the older min-height on .chat-page in styles/app.css. */
+.main .chat-page {
+  height: calc(100vh - 24px);
+  height: calc(100dvh - 24px);
+  min-height: 0;
+  justify-content: flex-start;
+  padding-bottom: 16px;
+}
+
+.chat-page.has-messages .chat-thread {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin-bottom: 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.chat-page.has-messages .chat-compose-wrap {
+  flex: none;
+}
+
+/* Phones and tablets: fill the space between the top bar (57px) and the tab bar (68px). */
+@media (max-width: 900px) {
+  /* Reserve exactly the tab bar's height below the chat, so the layout has no spare space to stretch. */
+  .main:has(.chat-page) {
+    padding: 0 12px calc(68px + env(safe-area-inset-bottom)) !important;
+  }
+
+  .main .chat-page {
+    height: calc(100vh - 57px - 68px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    height: calc(100dvh - 57px - 68px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    padding: 0 0 10px;
+  }
+
+  .chat-page.has-messages .chat-thread {
+    padding: 16px 4px 8px;
+    margin-bottom: 8px;
+  }
+}
+
+/* A thin line under the pinned pills once messages scroll beneath them. */
+.chat-page.has-messages .chat-agents {
+  margin-bottom: 0;
+  padding-block: 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.chat-page.has-messages .chat-restart {
+  top: 8px;
+}
+
+/* Before the first message the page itself never scrolls either. On a short screen only the
+   middle (greeting, composer, suggestions) scrolls; the agent pills stay pinned at the top. */
+.chat-page:not(.has-messages) {
+  overflow-y: auto;
+}
+
+.chat-page:not(.has-messages) .chat-agents {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  padding-block: 8px;
+  background: var(--bg);
 }

@@ -3,6 +3,7 @@ import { ApprovalsPage } from "./features/approvals/ApprovalsPage";
 import { AssistantsPage } from "./features/assistants/AssistantsPage";
 import { SessionProvider, useSession } from "./features/auth/SessionProvider";
 import { SignInPage } from "./features/auth/SignInPage";
+import { LandingPage } from "./features/landing/LandingPage";
 import { ConnectionsPage } from "./features/connections/ConnectionsPage";
 import { ChatPage } from "./features/chat/ChatPage";
 import { OverviewPage } from "./features/overview/OverviewPage";
@@ -33,9 +34,20 @@ function Landing() {
   return <Navigate to={setupDone ? "/overview" : "/start"} replace />;
 }
 
+/**
+ * Signed out: "/" is the public landing page and every other path signs in.
+ * A Google/LINE sign-in returning to "/?login=…" or a pending LINE link still needs the sign-in page.
+ */
+function SignedOutRoutes() {
+  const { pathname, search } = useLocation();
+  const returningFromSignIn = new URLSearchParams(search).has("login");
+  if (pathname === "/" && !returningFromSignIn && !pendingLineChallenge()) return <LandingPage />;
+  return <SignInPage />;
+}
+
 function AppRoutes() {
   const { signedIn } = useSession();
-  if (!signedIn) return <SignInPage />;
+  if (!signedIn) return <SignedOutRoutes />;
   return (
     <Routes>
       <Route path="start" element={<OnboardingPage />} />

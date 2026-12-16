@@ -1,4 +1,5 @@
 import { AlertCircle, Loader2, Info } from "lucide-react";
+import { Link } from "react-router-dom";
 import { GoogleIcon, LineIcon } from "../../components/BrandIcons";
 import { FlowMark } from "../../components/FlowMark";
 import { usingMocks } from "../../services/api/flowApi";
@@ -10,14 +11,14 @@ export function SignInPage() {
   return (
     <main className="signin">
       <div className="signin-welcome">
-        <div className="brand">
+        <Link to="/" className="brand signin-home" aria-label="Flow AI Agent หน้าแรก">
           <span className="brand-mark">
             <FlowMark size={21} />
           </span>
           <span className="brand-text">
             Flow AI Agent<small className="brand-sub">POWERED BY AA&amp;CC</small>
           </span>
-        </div>
+        </Link>
         <div className="signin-welcome-copy">
           <h1>งานธุรกิจ<br />จัดการได้ง่ายขึ้น</h1>
           <p>สั่งงานผ่าน LINE หรือแชต แล้วติดตามงานและผลลัพธ์ได้จากที่เดียว</p>

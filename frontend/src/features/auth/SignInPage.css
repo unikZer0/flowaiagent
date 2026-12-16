@@ -187,3 +187,8 @@
   background: var(--line);
 }
 
+
+.signin-home {
+  color: inherit;
+  text-decoration: none;
+}

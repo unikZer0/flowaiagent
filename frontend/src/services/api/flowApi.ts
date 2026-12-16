@@ -5,7 +5,6 @@ import type {
   AiConnectionInput,
   AgentInput,
   Approval,
-  BindingCode,
   Company,
   Connection,
   Execution,
@@ -13,7 +12,7 @@ import type {
   Task,
   TaskAction,
 } from "../../types/api";
-import { ApiError, apiRequest } from "./apiClient";
+import { ApiError, apiEnvelope, apiRequest } from "./apiClient";
 import { mockApi } from "./mockStore";
 
 export const usingMocks = import.meta.env.VITE_USE_MOCKS === "true";
@@ -73,6 +72,17 @@ async function fromMock<T>(run: () => Promise<T>): Promise<T> {
   }
 }
 
+/** Shows a backend document edit with the same before/after view as the UI proposal. */
+function withChanges(approval: Approval): Approval {
+  const edit = approval.document_edit;
+  if (approval.changes || !edit) return approval;
+  return {
+    ...approval,
+    document: approval.document ?? { title: "Google Docs", url: `https://docs.google.com/document/d/${edit.document_id}/edit` },
+    changes: [{ section: "ข้อความที่จะแก้", before: edit.exact_text, after: edit.replacement }],
+  };
+}
+
 export const flowApi = {
   login(email: string, password: string): Promise<LoginResult> {
     if (usingMocks) return fromMock(() => mockApi.login(email, password));
@@ -84,26 +94,17 @@ export const flowApi = {
   },
 
   /**
-   * Sign in with Google or LINE. Proposed API (not in contract V1.6): the backend returns an
-   * authorization URL, and after consent redirects to FRONTEND_BASE_URL/?login_code=… (or
-   * ?login=failed|cancelled). The one-time code is then exchanged, so no token appears in the URL.
+   * Sign in with Google or LINE. The browser goes to /auth/{provider}/start; the backend comes
+   * back to /?login={provider} with a short-lived ticket cookie (or ?login={provider}_failed|_unavailable).
    */
-  async startSocialLogin(provider: SocialProvider): Promise<void> {
-    if (usingMocks) {
-      window.location.assign(`/?login_code=demo-${provider}`);
-      return;
-    }
-    const { authorization_url } = await apiRequest<{ authorization_url: string }>("/auth/oauth/start", {
-      method: "POST",
-      auth: false,
-      body: { provider },
-    });
-    window.location.assign(authorization_url);
+  startSocialLogin(provider: SocialProvider) {
+    window.location.assign(usingMocks ? `/?login=${provider}` : `/api/v1/auth/${provider}/start`);
   },
 
-  exchangeLoginCode(code: string): Promise<LoginResult> {
-    if (usingMocks) return fromMock(() => mockApi.login("owner@example.com", code));
-    return apiRequest<LoginResult>("/auth/oauth/exchange", { method: "POST", auth: false, body: { code } });
+  /** Trades the ticket cookie set during sign-in for a session. No token ever appears in the URL. */
+  exchangeSocialLogin(provider: SocialProvider): Promise<LoginResult> {
+    if (usingMocks) return fromMock(() => mockApi.login("owner@example.com", provider));
+    return apiRequest<LoginResult>(`/auth/${provider}/exchange`, { method: "POST", auth: false });
   },
 
   getCompany(): Promise<Company> {
@@ -137,11 +138,6 @@ export const flowApi = {
     return apiRequest<Connection>(`/connections/${connection.id}/test`, { method: "POST" });
   },
 
-  createBindingCode(): Promise<BindingCode> {
-    if (usingMocks) return fromMock(() => mockApi.createBindingCode());
-    return apiRequest<BindingCode>("/line/binding-code", { method: "POST", headers: idempotent() });
-  },
-
   /** Demo only. With the backend, the phone is linked when the owner sends the code in LINE. */
   confirmPhoneLinked(): Promise<void> {
     if (usingMocks) return fromMock(() => mockApi.confirmPhoneLinked());
@@ -168,13 +164,30 @@ export const flowApi = {
     return apiRequest<Connection>(`/connections/${connection.id}/test`, { method: "POST" });
   },
 
-  submitMessage(agentId: string, text: string, sessionId?: string): Promise<Execution> {
+  async submitMessage(agentId: string, text: string, sessionId?: string): Promise<Execution> {
     if (usingMocks) return fromMock(() => mockApi.submitMessage(agentId, text));
-    return apiRequest<Execution>(`/agents/${agentId}/messages`, {
+    const { data, message } = await apiEnvelope<Execution>(`/agents/${agentId}/messages`, {
       method: "POST",
       headers: idempotent(),
       body: { text, ...(sessionId ? { session_id: sessionId } : {}) },
     });
+    return { ...data, reply: message };
+  },
+
+  /**
+   * Links the owner's LINE account. The bot sends a link to /#line-connect=<challenge>; the owner picks
+   * an assistant here, then LINE confirms the link on its own page.
+   */
+  async linkLineAccount(challenge: string, agentId: string): Promise<void> {
+    if (usingMocks) {
+      await fromMock(() => mockApi.confirmPhoneLinked());
+      return;
+    }
+    const { authorization_url } = await apiRequest<{ authorization_url: string }>("/line/connect", {
+      method: "POST",
+      body: { challenge, agent_id: agentId },
+    });
+    window.location.assign(authorization_url);
   },
 
   disconnect(id: string): Promise<void> {
@@ -233,9 +246,10 @@ export const flowApi = {
     });
   },
 
-  getExecution(id: string): Promise<Execution> {
+  async getExecution(id: string): Promise<Execution> {
     if (usingMocks) return fromMock(() => mockApi.getExecution(id));
-    return apiRequest<Execution>(`/executions/${id}`);
+    const { data, message } = await apiEnvelope<Execution>(`/executions/${id}`);
+    return { ...data, reply: message };
   },
 
   listExecutions(): Promise<Execution[]> {
@@ -282,9 +296,9 @@ export const flowApi = {
       .then(() => ({ run_at: runAt }));
   },
 
-  listApprovals(): Promise<Approval[]> {
+  async listApprovals(): Promise<Approval[]> {
     if (usingMocks) return fromMock(() => mockApi.listApprovals());
-    return listOrEmpty<Approval>("/approvals?limit=100");
+    return (await listOrEmpty<Approval>("/approvals?limit=100")).map(withChanges);
   },
 
   decideApproval(approval: Approval, decision: "approve" | "reject"): Promise<Approval> {

@@ -388,3 +388,7 @@ a.chat-result:hover {
     animation: none;
   }
 }
+
+.chat-reply-text {
+  white-space: pre-wrap;
+}

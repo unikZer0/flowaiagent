@@ -3,8 +3,9 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useResource } from "../../hooks/useResource";
 import { grantDriveTools } from "../assistants/useAssistants";
-import { flowApi } from "../../services/api/flowApi";
-import type { BindingCode, Connection } from "../../types/api";
+import { flowApi, usingMocks } from "../../services/api/flowApi";
+import { ownerLinkedHere, rememberOwnerLinked } from "../lineConnect/lineChallenge";
+import type { Connection } from "../../types/api";
 
 export type SetupStepId = "line" | "phone" | "google" | "ai";
 
@@ -35,7 +36,7 @@ export function deriveSetup(connections: Connection[] | null): SetupStatus {
   const list = connections ?? [];
   const ok = (c: Connection) => c.status === "connected";
   const line = list.find((c) => c.provider === "line" && ok(c));
-  const phoneLinked = Boolean(line?.capabilities.includes("owner_linked"));
+  const phoneLinked = Boolean(line?.capabilities.includes("owner_linked")) || ownerLinkedHere(line?.id);
   const google = list.find((c) => c.provider === "google" && ok(c));
   const ai = list.find((c) => isAiProvider(c.provider) && ok(c));
   const done = [Boolean(line), phoneLinked, Boolean(google), Boolean(ai)];
@@ -59,7 +60,6 @@ export function useConnections() {
   const setup = deriveSetup(resource.data);
   const [busy, setBusy] = useState<SetupStepId | "disconnect" | null>(null);
   const [errors, setErrors] = useState<Partial<Record<SetupStepId, string>>>({});
-  const [bindingCode, setBindingCode] = useState<BindingCode | null>(null);
   const [searchParams, setSearchParams] = useSearchParams();
   const [googleResult, setGoogleResult] = useState<GoogleResult | null>(null);
 
@@ -99,7 +99,6 @@ export function useConnections() {
     setup,
     busy,
     errors,
-    bindingCode,
     googleResult,
     dismissGoogleResult: () => setGoogleResult(null),
     connectLine: (secret: string, token: string) => {
@@ -109,8 +108,11 @@ export function useConnections() {
       }
       return run("line", () => flowApi.connectLine(secret.trim(), token.trim()));
     },
-    getBindingCode: () => run("phone", async () => setBindingCode(await flowApi.createBindingCode())),
-    confirmPhone: () => run("phone", () => flowApi.confirmPhoneLinked()),
+    confirmPhone: () =>
+      run("phone", async () => {
+        if (usingMocks) await flowApi.confirmPhoneLinked();
+        else if (setup.line) rememberOwnerLinked(setup.line.id);
+      }),
     connectGoogle: () => {
       sessionStorage.setItem(GOOGLE_RETURN_KEY, window.location.pathname);
       return run("google", () => flowApi.connectGoogle());

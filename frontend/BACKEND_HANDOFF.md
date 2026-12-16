@@ -32,22 +32,36 @@ Responses are read from the `{ success, data }` envelope. A 401 signs the user o
 A **404/405 without the error envelope** (Echo's default "route not found") is treated as
 "not built yet": list screens show their empty state instead of an error.
 
-| Frontend call | Endpoint | Backend now | Until it exists |
-|---|---|---|---|
-| Sign in | `POST /auth/login` | ✅ | — |
-| Shop name | `GET /companies/current` | ✅ | — |
-| Connections | `GET /connections?limit=100` | ✅ | — |
-| AI key | `POST /connections` `{provider,label,api_key}` → `POST /connections/{id}/test` | ✅ Gemini only | Other providers show "เร็วๆ นี้" (see `VITE_AI_PROVIDERS`) |
-| Google Drive | `POST /connections/oauth/start` `{provider:"google",label}` | ✅ | — |
-| Disconnect | `DELETE /connections/{id}` | ✅ | — |
-| Tools to grant | `GET /tools?limit=100` | ✅ | — |
-| Agents | `GET /agents`, `POST /agents`, `PATCH /agents/{id}/activation` | ✅ | — |
-| LINE OA | `POST /connections` `{provider:"line",label,channel_secret,channel_access_token}` | ❌ (400: only `api_key` accepted) | Shows "ระบบยังไม่รองรับการเชื่อม LINE แบบนี้" |
-| Link owner phone | `POST /line/binding-code` → `{code, expires_at}` | ❌ | Shows "ส่วนนี้ยังไม่เปิดให้ใช้ในระบบ" |
-| Activity | `GET /executions?limit=20` | ❌ | Empty list |
-| Brief / schedules | `GET /tasks?limit=100`, `POST /tasks`, `POST /tasks/{id}/transition` | ❌ | Empty list |
-| Approvals | `GET /approvals?limit=100`, `POST /approvals/{id}/decision` | ❌ | Empty list |
-| Web chat | `POST /agents/{id}/messages` `{text, session_id?}` | ❌ | Shows "ส่วนนี้ยังไม่เปิดให้ใช้ในระบบ" |
+Checked against `main` at `1d9f0ff` (15 Dec). Not yet run end to end against a live backend.
+
+| Frontend call | Endpoint | Backend on main |
+|---|---|---|
+| Sign in (email) | `POST /auth/login` | ✅ |
+| Sign in with Google / LINE | browser goes to `GET /auth/{google\|line}/start`; back on `/?login=google\|line` the page calls `POST /auth/{provider}/exchange` (ticket cookie) | ✅ |
+| Shop name | `GET /companies/current` | ✅ |
+| Connections | `GET /connections?limit=100` | ✅ |
+| AI key | `POST /connections` `{provider,label,api_key}` → `POST /connections/{id}/test` | ✅ Gemini only; other providers show "เร็วๆ นี้" (see `VITE_AI_PROVIDERS`) |
+| Google Drive | `POST /connections/oauth/start` `{provider:"google",label}` | ✅ |
+| LINE OA | `POST /connections` `{provider:"line",label,channel_secret,channel_access_token}` | ✅ The page then shows the webhook URL `<origin>/webhooks/line/{id}` to paste into LINE Developers |
+| Link the owner's LINE | owner types `connect` → bot links to `/#line-connect=<challenge>` → page lets the owner pick an active agent → `POST /line/connect {challenge, agent_id}` → browser goes to `authorization_url` | ✅ `410 LINE_LINK_EXPIRED` shows "ลิงก์นี้หมดอายุแล้ว…" |
+| Disconnect | `DELETE /connections/{id}` | ✅ |
+| Tools to grant | `GET /tools?limit=100` | ✅ |
+| Agents | `GET /agents`, `POST /agents`, `PUT /agents/{id}` (If-Match), `PATCH /agents/{id}/activation` | ✅ |
+| Web chat | `POST /agents/{id}/messages` → poll `GET /executions/{id}`; the reply text is read from the envelope's `message` | ✅ |
+| Activity | `GET /executions?limit=20` | ✅ |
+| Brief / schedules | `GET /tasks`, `POST /tasks`, `POST /tasks/{id}/transition` | ✅ |
+| Approvals | `GET /approvals`, `POST /approvals/{id}/decision` | ✅ `document_edit` is shown as before/after text |
+
+The challenge from `#line-connect=` is kept in session storage for 10 minutes, so an owner who
+has to sign in first still lands on the linking page afterwards.
+
+Open gaps on the backend side:
+- **Owner link status.** Connections don't report whether the owner's LINE is linked, so the page
+  remembers it in this browser after the owner presses "ผูกเสร็จแล้ว". A capability such as
+  `owner_linked` on the LINE connection would let every browser see it.
+- **Execution steps.** Executions have no `steps`, so chat shows the rotating "กำลังคิด…" labels
+  instead of each tool call.
+- **Token lifetime.** Access tokens last 15 minutes with no refresh, so a longer showcase signs out.
 
 ### How the frontend creates an agent
 
@@ -107,26 +121,15 @@ So `GET /executions/{execution_id}` and `steps[]` are what make this look alive.
 3. Finish with the result Flex message (doc link / schedule confirm / approval buttons).
 Docs: https://developers.line.biz/en/docs/messaging-api/use-loading-indicator/
 
-## Sign in with LINE / Google (proposed, not in contract V1.6)
+## Sign in with LINE / Google
 
-The sign-in page has "เข้าสู่ระบบด้วย LINE" and "เข้าสู่ระบบด้วย Google" above the email
-form. Until the backend has these endpoints, a click shows "ยังเข้าสู่ระบบด้วย … ไม่ได้ ใช้อีเมลไปก่อน".
+Uses the backend on `main` as it is:
 
-1. `POST /auth/oauth/start` (no auth) `{"provider": "line" | "google"}` → `{authorization_url}`.
-   The frontend sends the browser there.
-2. `GET /auth/oauth/{provider}/callback`: verify `state`, find or create the user, then redirect to
-   `FRONTEND_BASE_URL/?login_code=<one-time code, ~60 s, single use>`
-   or `FRONTEND_BASE_URL/?login=cancelled|failed`.
-3. `POST /auth/oauth/exchange` (no auth) `{"code": "..."}` → the same body as `/auth/login`
-   (`{access_token, token_type, expires_in}`).
+1. The button sends the browser to `/api/v1/auth/{provider}/start`.
+2. The backend redirects back to `FRONTEND_ORIGIN/?login=google|line` with a ticket cookie.
+3. The page calls `POST /api/v1/auth/{provider}/exchange` (no body) and stores the access token.
+4. `?login=<provider>_failed`, `<provider>_unavailable` and `google_workspace_failed` show a Thai
+   error on the sign-in page.
 
-The code exchange keeps the access token out of the URL and browser history.
-
-Notes:
-- LINE needs a **LINE Login channel** (separate from the Messaging API channel). If it is under the
-  **same LINE provider** as the shop's OA, the `userId` from login equals the `userId` in webhooks,
-  so the backend can link the owner's LINE automatically and skip the binding-code step.
-- Google sign-in should ask only `openid email profile`. Drive access stays a separate consent on
-  the connections page.
-- The LINE button uses a stand-in icon; replace it with the official LINE Login button asset
-  (LINE's brand guidelines) before going live.
+The LINE button uses a stand-in icon; replace it with the official LINE Login button asset
+(LINE's brand guidelines) before going live.

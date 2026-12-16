@@ -197,9 +197,10 @@ function FlowReply({ execution }: { execution?: Execution }) {
   return (
     <div className="chat-reply">
       {trail}
+      {execution.reply && <p className="chat-reply-text">{execution.reply}</p>}
       {execution.status === "completed" && (
         <>
-          <p>เสร็จแล้ว{execution.result ? " สรุปไว้ใน Google Docs ให้แล้ว" : ""}</p>
+          {!execution.reply && <p>เสร็จแล้ว{execution.result ? " สรุปไว้ใน Google Docs ให้แล้ว" : ""}</p>}
           {execution.result &&
             (url ? (
               <a className="chat-result" href={url} target="_blank" rel="noreferrer">
@@ -225,7 +226,11 @@ function FlowReply({ execution }: { execution?: Execution }) {
       )}
       {execution.status === "waiting_for_information" && (
         <>
-          <p>ผู้ช่วยรอให้คุณยืนยันก่อนเริ่ม</p>
+          <p>
+            {execution.schedule_proposal
+              ? `ผู้ช่วยเสนองานตั้งเวลา "${execution.schedule_proposal.title}" รอให้คุณยืนยัน`
+              : "ผู้ช่วยรอให้คุณยืนยันก่อนเริ่ม"}
+          </p>
           <Link className="btn btn-primary btn-sm" to="/brief">
             ไปยืนยัน <ArrowRight size={16} aria-hidden />
           </Link>

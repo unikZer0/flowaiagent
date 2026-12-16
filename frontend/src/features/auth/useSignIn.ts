@@ -3,48 +3,44 @@ import { ApiError } from "../../services/api/apiClient";
 import { flowApi, type SocialProvider } from "../../services/api/flowApi";
 import { useSession } from "./SessionProvider";
 
+/** Thai message for ?login=<provider>_<reason> coming back from the backend. */
+function socialError(login: string): string {
+  const name = login.startsWith("line") ? "LINE" : "Google";
+  if (login.endsWith("_unavailable")) return `ยังเข้าสู่ระบบด้วย ${name} ไม่ได้ ใช้อีเมลไปก่อน`;
+  if (login === "google_workspace_failed") return "บัญชี Google นี้ยังไม่ได้รับสิทธิ์ใช้งาน ลองบัญชีอื่น";
+  return `เข้าสู่ระบบด้วย ${name} ไม่สำเร็จ ลองอีกครั้ง`;
+}
+
 export function useSignIn() {
-  const { signIn, signInWithCode, expiredNotice } = useSession();
+  const { signIn, signInWithProvider, expiredNotice } = useSession();
   const [social, setSocial] = useState<SocialProvider | "returning" | null>(null);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Back from Google/LINE: exchange the one-time code, or explain why it did not work.
+  // Back from Google/LINE: "?login=google" means a ticket is waiting; "?login=google_failed" etc. explain why not.
   const handledReturn = useRef(false);
   useEffect(() => {
     if (handledReturn.current) return;
     handledReturn.current = true;
-    const params = new URLSearchParams(window.location.search);
-    const code = params.get("login_code");
-    const failed = params.get("login");
-    if (!code && !failed) return;
-    window.history.replaceState(null, "", window.location.pathname);
-    if (failed) {
-      setError(failed === "cancelled" ? "ยกเลิกการเข้าสู่ระบบแล้ว" : "เข้าสู่ระบบไม่สำเร็จ ลองอีกครั้ง");
+    const login = new URLSearchParams(window.location.search).get("login");
+    if (!login) return;
+    window.history.replaceState(null, "", window.location.pathname + window.location.hash);
+    if (login === "google" || login === "line") {
+      setSocial("returning");
+      signInWithProvider(login)
+        .catch(() => setError("เข้าสู่ระบบไม่สำเร็จ ลองอีกครั้ง"))
+        .finally(() => setSocial(null));
       return;
     }
-    setSocial("returning");
-    signInWithCode(code ?? "")
-      .catch(() => setError("เข้าสู่ระบบไม่สำเร็จ ลองอีกครั้ง"))
-      .finally(() => setSocial(null));
-  }, [signInWithCode]);
+    setError(socialError(login));
+  }, [signInWithProvider]);
 
-  async function startSocial(provider: SocialProvider) {
+  function startSocial(provider: SocialProvider) {
     setError(null);
     setSocial(provider);
-    try {
-      await flowApi.startSocialLogin(provider);
-    } catch (err) {
-      const name = provider === "line" ? "LINE" : "Google";
-      setError(
-        err instanceof ApiError && err.code === "NOT_AVAILABLE"
-          ? `ยังเข้าสู่ระบบด้วย ${name} ไม่ได้ ใช้อีเมลไปก่อน`
-          : `เชื่อมต่อ ${name} ไม่ได้ ลองอีกครั้ง`,
-      );
-      setSocial(null);
-    }
+    flowApi.startSocialLogin(provider);
   }
 
   async function submit(event: FormEvent) {

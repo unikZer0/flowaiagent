@@ -248,3 +248,15 @@
     grid-template-columns: 1fr;
   }
 }
+
+.field-label {
+  font-weight: 700;
+  font-size: 0.875rem;
+}
+
+.webhook-url {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  font-size: 0.875rem;
+}

@@ -17,7 +17,6 @@ import {
 import { type ReactNode, useState } from "react";
 import { FileSpreadsheet, Network, Sheet, Workflow } from "lucide-react";
 import { ErrorNotice, SkeletonList } from "../../components/StateViews";
-import { usingMocks } from "../../services/api/flowApi";
 import { type ConnectionsModel, type GoogleResult, type SetupStepId, useConnections } from "./useConnections";
 import "./Connections.css";
 
@@ -270,17 +269,48 @@ function DoneRow(props: { text: string; onDisconnect?: () => void; busy: boolean
   );
 }
 
+/** LINE sends the shop's chat messages here; the owner pastes it into LINE Developers once. */
+function WebhookUrl({ connectionId }: { connectionId: string }) {
+  const [copied, setCopied] = useState(false);
+  const url = `${window.location.origin}/webhooks/line/${connectionId}`;
+  return (
+    <div className="stack" style={{ gap: 8 }}>
+      <span className="field-label">Webhook URL</span>
+      <div className="code-box">
+        <code className="webhook-url">{url}</code>
+        <button
+          type="button"
+          className="btn btn-secondary btn-sm"
+          onClick={() => {
+            void navigator.clipboard?.writeText(url);
+            setCopied(true);
+          }}
+        >
+          {copied ? <Check size={16} aria-hidden /> : <Copy size={16} aria-hidden />}
+          {copied ? "คัดลอกแล้ว" : "คัดลอก"}
+        </button>
+      </div>
+      <span className="hint muted">
+        วางใน LINE Developers แท็บ Messaging API ช่อง Webhook URL แล้วเปิด Use webhook
+      </span>
+    </div>
+  );
+}
+
 function LinePanel({ model }: { model: ConnectionsModel }) {
   const [secret, setSecret] = useState("");
   const [token, setToken] = useState("");
   if (model.setup.line) {
     const id = model.setup.line.id;
     return (
-      <DoneRow
-        text="ข้อความที่ส่งเข้า LINE ของร้านจะถึงผู้ช่วยแล้ว"
-        busy={model.busy === "disconnect"}
-        onDisconnect={() => void model.disconnect(id)}
-      />
+      <div className="stack" style={{ gap: 16 }}>
+        <DoneRow
+          text="ข้อความที่ส่งเข้า LINE ของร้านจะถึงผู้ช่วยแล้ว"
+          busy={model.busy === "disconnect"}
+          onDisconnect={() => void model.disconnect(id)}
+        />
+        <WebhookUrl connectionId={id} />
+      </div>
     );
   }
   return (
@@ -317,50 +347,21 @@ function LinePanel({ model }: { model: ConnectionsModel }) {
 }
 
 function PhonePanel({ model }: { model: ConnectionsModel }) {
-  const [copied, setCopied] = useState(false);
-  if (model.setup.phoneLinked) return <DoneRow text="มีแค่มือถือที่ผูกไว้เท่านั้นที่สั่งงานผู้ช่วยได้" busy={false} />;
-  const code = model.bindingCode;
+  if (model.setup.phoneLinked) return <DoneRow text="มีแค่ LINE ที่ผูกไว้เท่านั้นที่สั่งงานผู้ช่วยได้" busy={false} />;
+  if (!model.setup.line) return <p className="hint muted">เชื่อม LINE ของร้านก่อน แล้วค่อยผูก LINE ของคุณ</p>;
   return (
     <div className="panel-grid">
       <ol className="howto">
-        <li>แอด LINE ร้านเป็นเพื่อน</li>
-        <li>ส่งรหัส 6 หลักนี้ในแชท</li>
-        <li>รอข้อความยืนยันใน LINE</li>
+        <li>แอด LINE ร้านเป็นเพื่อนในมือถือของคุณ</li>
+        <li>
+          พิมพ์ <strong>connect</strong> ส่งในแชท
+        </li>
+        <li>กดปุ่มในข้อความตอบกลับ แล้วเลือกผู้ช่วยที่จะคุยด้วย</li>
       </ol>
       <div className="stack" style={{ gap: 16 }}>
-        {code ? (
-          <>
-            <div className="code-box">
-              <span className="code num" aria-label={`รหัส ${code.code.split("").join(" ")}`}>
-                {code.code.slice(0, 3)} {code.code.slice(3)}
-              </span>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={() => {
-                  void navigator.clipboard?.writeText(code.code);
-                  setCopied(true);
-                }}
-              >
-                {copied ? <Check size={16} aria-hidden /> : <Copy size={16} aria-hidden />}
-                {copied ? "คัดลอกแล้ว" : "คัดลอก"}
-              </button>
-            </div>
-            <span className="hint muted">
-              รหัสนี้ใช้ได้ 10 นาที และใช้ได้ครั้งเดียว
-            </span>
-            {usingMocks ? (
-              <SubmitButton busy={model.busy === "phone"} label="ส่งรหัสแล้ว" busyLabel="กำลังตรวจ…" onClick={() => void model.confirmPhone()} />
-            ) : (
-              <button type="button" className="btn btn-secondary" onClick={() => void model.reload()}>
-                ส่งรหัสแล้ว
-              </button>
-            )}
-          </>
-        ) : (
-          <SubmitButton busy={model.busy === "phone"} label="ขอรหัส" busyLabel="กำลังสร้างรหัส…" onClick={() => void model.getBindingCode()} />
-        )}
+        <SubmitButton busy={model.busy === "phone"} label="ผูกเสร็จแล้ว" busyLabel="กำลังบันทึก…" onClick={() => void model.confirmPhone()} />
         {model.errors.phone && <ErrorNotice message={model.errors.phone} />}
+        <p className="hint muted">ปุ่มในข้อความใช้ได้ 10 นาที ถ้าต้องการเลิกผูก พิมพ์ disconnect</p>
       </div>
     </div>
   );

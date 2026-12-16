@@ -114,6 +114,10 @@ export interface Execution {
   channel?: "line" | "web" | "routine";
   /** UI proposal: ordered steps for the activity view. */
   steps?: ExecutionStep[];
+  /** The assistant's reply text (backend sends it as the envelope's `message`). */
+  reply?: string;
+  /** A schedule the assistant proposes; the owner confirms it on the Brief page. */
+  schedule_proposal?: Task;
   /** UI proposal: a readable title and link for result_ref. */
   result?: { title: string; url: string; /** UI proposal: two-line summary shown on the overview. */ summary?: string };
 }
@@ -160,6 +164,12 @@ export interface Approval {
   document?: { title: string; url: string };
   summary?: string;
   changes?: ProposedChange[];
+  /** Backend: an exact replacement prepared for a Google Doc. */
+  document_edit?: { document_id: string; revision_id: string; exact_text: string; replacement: string };
+  /** Backend: a Gmail message waiting to be sent. */
+  gmail_message?: { to: string[]; subject: string; body: string };
+  /** Backend: a calendar event waiting to be created. */
+  calendar_event?: { title: string; start: string; end: string; timezone: string; guests: string[] };
   requested_at?: string;
 }
 

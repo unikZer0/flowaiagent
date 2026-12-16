@@ -56,6 +56,11 @@ interface RequestOptions {
 
 /** Shared client for /api/v1. Returns `data` from the success envelope. */
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  return (await apiEnvelope<T>(path, options)).data;
+}
+
+/** Like apiRequest, plus the envelope's optional `message` (the assistant's reply on executions). */
+export async function apiEnvelope<T>(path: string, options: RequestOptions = {}): Promise<{ data: T; message?: string }> {
   const headers: Record<string, string> = { Accept: "application/json", ...options.headers };
   if (options.body !== undefined) headers["Content-Type"] = "application/json";
   if (options.auth !== false) {
@@ -79,9 +84,9 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     });
   }
 
-  if (response.status === 204) return undefined as T;
+  if (response.status === 204) return { data: undefined as T };
 
-  let payload: { success?: boolean; data?: T; error?: ApiErrorBody } | null = null;
+  let payload: { success?: boolean; data?: T; message?: string; error?: ApiErrorBody } | null = null;
   try {
     payload = await response.json();
   } catch {
@@ -103,5 +108,5 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     }
     throw new ApiError(response.status, payload?.error ?? null);
   }
-  return payload.data as T;
+  return { data: payload.data as T, message: payload.message };
 }

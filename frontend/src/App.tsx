@@ -14,14 +14,20 @@ import { deriveSetup, googleReturnPath } from "./features/connections/useConnect
 import { useResource } from "./hooks/useResource";
 import { flowApi } from "./services/api/flowApi";
 import { ServiceStatus } from "./features/status/ServiceStatus";
+import { LineConnectPage } from "./features/lineConnect/LineConnectPage";
+import { captureLineChallenge, pendingLineChallenge } from "./features/lineConnect/lineChallenge";
+
+captureLineChallenge();
 
 /**
  * Where "/" goes. Back from Google ("/?google=connected|cancelled") returns to the page that started it;
+ * A pending "connect" link from the LINE bot goes to the LINE linking page;
  * otherwise owners who haven't finished setup start the guided setup, everyone else sees the overview.
  */
 function Landing() {
   const google = new URLSearchParams(useLocation().search).get("google");
   const connections = useResource(() => flowApi.listConnections());
+  if (pendingLineChallenge()) return <Navigate to="/line-connect" replace />;
   if (google) return <Navigate to={`${googleReturnPath()}?google=${encodeURIComponent(google)}`} replace />;
   if (connections.loading) return null;
   const setupDone = !connections.error && deriveSetup(connections.data).ready;
@@ -43,6 +49,7 @@ function AppRoutes() {
         <Route path="brief" element={<RoutinesPage />} />
         <Route path="assistants" element={<AssistantsPage />} />
         <Route path="connections" element={<ConnectionsPage />} />
+        <Route path="line-connect" element={<LineConnectPage />} />
         <Route path="status" element={<ServiceStatus />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

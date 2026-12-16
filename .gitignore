@@ -3,4 +3,9 @@
 !.env.example
 node_modules/
 dist/
-frontend/
+
+# Local design-tool files
+frontend/.impeccable/
+
+# Stray lockfile from running npm at the repo root; the real one is frontend/package-lock.json
+/package-lock.json

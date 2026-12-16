@@ -98,7 +98,8 @@ export const flowApi = {
    * back to /?login={provider} with a short-lived ticket cookie (or ?login={provider}_failed|_unavailable).
    */
   startSocialLogin(provider: SocialProvider) {
-    window.location.assign(usingMocks ? `/?login=${provider}` : `/api/v1/auth/${provider}/start`);
+    const startPath = provider === "google" ? "/api/v1/auth/google/start?workspace=true" : "/api/v1/auth/line/start";
+    window.location.assign(usingMocks ? `/?login=${provider}` : startPath);
   },
 
   /** Trades the ticket cookie set during sign-in for a session. No token ever appears in the URL. */
@@ -296,9 +297,28 @@ export const flowApi = {
       .then(() => ({ run_at: runAt }));
   },
 
+  async getApproval(id: string): Promise<Approval> {
+    if (usingMocks) {
+      const approval = (await fromMock(() => mockApi.listApprovals())).find((item) => item.id === id || item.execution_id === id);
+      if (!approval) throw new ApiError(404, null);
+      return withChanges(approval);
+    }
+    return withChanges(await apiRequest<Approval>(`/approvals/${id}`));
+  },
+
   async listApprovals(): Promise<Approval[]> {
     if (usingMocks) return fromMock(() => mockApi.listApprovals());
-    return (await listOrEmpty<Approval>("/approvals?limit=100")).map(withChanges);
+    const approvals = await listOrEmpty<Approval>("/approvals?limit=100");
+    return Promise.all(
+      approvals.map(async (approval) => {
+        if (approval.status !== "pending") return withChanges(approval);
+        try {
+          return await flowApi.getApproval(approval.id);
+        } catch {
+          return approval;
+        }
+      }),
+    );
   },
 
   decideApproval(approval: Approval, decision: "approve" | "reject"): Promise<Approval> {

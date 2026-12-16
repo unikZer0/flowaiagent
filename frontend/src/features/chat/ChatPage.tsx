@@ -1,22 +1,26 @@
-import { useEffect, useRef, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
-  ArrowRight,
   ArrowUp,
   CalendarClock,
   Check,
+  Copy,
   ExternalLink,
   FileSearch2,
   ListChecks,
+  Pencil,
   Workflow,
 } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useOutletContext } from "react-router-dom";
 import { ErrorNotice, SkeletonList } from "../../components/StateViews";
 import { EXECUTION_STATUS, StatusBadge } from "../../components/StatusBadge";
 import { Thinking } from "../../components/Thinking";
 import { ToolIcon } from "../../components/ToolIcon";
 import { documentLink } from "../../services/documentLink";
-import type { Execution } from "../../types/api";
-import { isWorking, useChat } from "./useChat";
+import type { Execution, Task } from "../../types/api";
+import { ReplyText } from "./ReplyText";
+import { ChatApproval } from "./ChatApproval";
+import { ScheduleCard } from "./ScheduleCard";
+import { isWorking, type useChat } from "./useChat";
 import "./Chat.css";
 
 const SUGGESTIONS = [
@@ -26,31 +30,61 @@ const SUGGESTIONS = [
 ];
 
 export function ChatPage() {
-  const m = useChat();
-  const threadEnd = useRef<HTMLDivElement>(null);
+  const m = useOutletContext<ReturnType<typeof useChat>>();
+  const thread = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const [copyNotice, setCopyNotice] = useState<{ id: string; ok: boolean }>();
   const hasMessages = m.messages.length > 0;
   const { activeAgents, selectedAgent, sending, draft } = m;
+  const waiting = sending || Object.values(m.executions).some((execution) =>
+    execution.agent_id === selectedAgent?.id && isWorking(execution) && !m.lost[execution.id],
+  );
 
   // Keep the newest progress in view as steps arrive.
   useEffect(() => {
-    threadEnd.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    const scroller = thread.current;
+    if (scroller) scroller.scrollTop = scroller.scrollHeight;
   }, [m.messages, m.executions, sending]);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    void m.send();
+    if (!waiting) void m.send();
+  }
+
+  async function copyPrompt(id: string, text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopyNotice({ id, ok: true });
+    } catch {
+      setCopyNotice({ id, ok: false });
+    }
+  }
+
+  function editPrompt(text: string) {
+    m.setDraft(text);
+    inputRef.current?.focus();
   }
 
   return (
     <section className={`chat-page${hasMessages ? " has-messages" : ""}`}>
       {hasMessages ? (
-        <div className="chat-thread" role="log" aria-label="บทสนทนา" aria-live="polite">
+        <div ref={thread} className="chat-thread" role="log" aria-label="บทสนทนา" aria-live="polite">
           {m.messages.map((message) =>
             message.role === "user" ? (
               <article key={message.id} className="chat-message is-user">
                 <div className="chat-message-content">
                   <p>{message.text}</p>
+                </div>
+                <div className="chat-message-actions">
+                  <button type="button" title="Copy prompt" aria-label="Copy prompt" onClick={() => void copyPrompt(message.id, message.text)}>
+                    <Copy size={16} aria-hidden />
+                  </button>
+                  <button type="button" title="Edit prompt" aria-label="Edit prompt" onClick={() => editPrompt(message.text)}>
+                    <Pencil size={16} aria-hidden />
+                  </button>
+                  {copyNotice?.id === message.id && (
+                    <span role="status">{copyNotice.ok ? "Copied" : "Could not copy"}</span>
+                  )}
                 </div>
               </article>
             ) : (
@@ -65,10 +99,14 @@ export function ChatPage() {
                 ) : m.lost[message.executionId] && isWorking(m.executions[message.executionId]) ? (
                   <div className="chat-reply">
                     <p className="muted">ผู้ช่วยยังทำงานต่ออยู่ แต่หน้านี้ติดตามไม่ได้แล้ว</p>
-                    <Link to="/activity">ดูที่หน้ากิจกรรม</Link>
                   </div>
                 ) : (
-                  <FlowReply execution={m.executions[message.executionId]} />
+                  <FlowReply
+                    execution={m.executions[message.executionId]}
+                    confirmingTask={m.confirmingTask}
+                    onConfirmSchedule={m.confirmSchedule}
+                    onExecutionUpdate={m.updateExecution}
+                  />
                 )}
               </FlowMessage>
             ),
@@ -78,7 +116,6 @@ export function ChatPage() {
               <Thinking />
             </FlowMessage>
           )}
-          <div ref={threadEnd} />
         </div>
       ) : (
         <div className="chat-welcome">
@@ -106,14 +143,14 @@ export function ChatPage() {
             value={draft}
             onChange={(event) => m.setDraft(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.shiftKey) {
+              if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
                 event.preventDefault();
-                void m.send();
+                if (!waiting) void m.send();
               }
             }}
             placeholder="พิมพ์คำถามหรือสิ่งที่อยากให้ช่วยทำ…"
             aria-label="พิมพ์คำถามหรือคำสั่งงาน"
-            disabled={sending || activeAgents.length === 0}
+            disabled={activeAgents.length === 0}
           />
           <div className="chat-composer-foot">
             <span className="chat-agent-select-wrap">
@@ -128,7 +165,7 @@ export function ChatPage() {
                 {activeAgents.map((agent) => <option key={agent.id} value={agent.id}>{agent.name}</option>)}
               </select>
             </span>
-            <button type="submit" className="chat-send" disabled={!draft.trim() || sending || !selectedAgent} aria-label="ส่งข้อความ">
+            <button type="submit" className="chat-send" disabled={!draft.trim() || waiting || !selectedAgent} aria-label="ส่งข้อความ">
               <ArrowUp size={21} strokeWidth={2.2} aria-hidden />
             </button>
           </div>
@@ -163,7 +200,14 @@ function FlowMessage({ working, children }: { working: boolean; children: ReactN
 }
 
 /** What the assistant is doing, then what it produced. */
-function FlowReply({ execution }: { execution?: Execution }) {
+interface FlowReplyProps {
+  execution?: Execution;
+  confirmingTask?: string;
+  onConfirmSchedule: (execution: Execution, task: Task) => Promise<void>;
+  onExecutionUpdate: (execution: Execution) => void;
+}
+
+function FlowReply({ execution, confirmingTask, onConfirmSchedule, onExecutionUpdate }: FlowReplyProps) {
   const steps = execution?.steps ?? [];
   const done = steps.filter((step) => step.state === "done");
   const trail = done.length > 0 && (
@@ -197,49 +241,42 @@ function FlowReply({ execution }: { execution?: Execution }) {
   return (
     <div className="chat-reply">
       {trail}
-      {execution.reply && <p className="chat-reply-text">{execution.reply}</p>}
+      {execution.reply && !execution.schedule_proposal && <ReplyText text={execution.reply} />}
       {execution.status === "completed" && (
         <>
           {!execution.reply && <p>เสร็จแล้ว{execution.result ? " สรุปไว้ใน Google Docs ให้แล้ว" : ""}</p>}
-          {execution.result &&
+          {(execution.result || url) &&
             (url ? (
               <a className="chat-result" href={url} target="_blank" rel="noreferrer">
                 <ToolIcon tool="docs" size={18} />
-                <strong>{execution.result.title}</strong>
+                <strong>{execution.result?.title ?? "เปิดผลลัพธ์"}</strong>
                 <ExternalLink size={16} aria-hidden />
               </a>
             ) : (
               <span className="chat-result">
                 <ToolIcon tool="docs" size={18} />
-                <strong>{execution.result.title}</strong>
+                <strong>{execution.result?.title}</strong>
               </span>
             ))}
         </>
       )}
       {execution.status === "waiting_for_approval" && (
-        <>
-          <p>เตรียมการแก้ไขไว้แล้ว จะแก้เอกสารหลังคุณอนุมัติเท่านั้น</p>
-          <Link className="btn btn-primary btn-sm" to="/approvals">
-            ดูสิ่งที่จะแก้ <ArrowRight size={16} aria-hidden />
-          </Link>
-        </>
+        <ChatApproval execution={execution} onUpdate={onExecutionUpdate} />
       )}
-      {execution.status === "waiting_for_information" && (
-        <>
-          <p>
-            {execution.schedule_proposal
-              ? `ผู้ช่วยเสนองานตั้งเวลา "${execution.schedule_proposal.title}" รอให้คุณยืนยัน`
-              : "ผู้ช่วยรอให้คุณยืนยันก่อนเริ่ม"}
-          </p>
-          <Link className="btn btn-primary btn-sm" to="/brief">
-            ไปยืนยัน <ArrowRight size={16} aria-hidden />
-          </Link>
-        </>
+      {execution.status === "waiting_for_information" && execution.schedule_proposal && (
+        <ScheduleCard
+          task={execution.schedule_proposal}
+          busy={!!confirmingTask}
+          confirming={confirmingTask === execution.schedule_proposal.id}
+          onConfirm={() => {
+            const task = execution.schedule_proposal;
+            if (task) void onConfirmSchedule(execution, task);
+          }}
+        />
       )}
       {["failed", "cancelled", "needs_reconciliation"].includes(execution.status) && (
         <div className="chat-execution">
           <StatusBadge info={EXECUTION_STATUS[execution.status]} />
-          <Link to="/activity">ดูรายละเอียด</Link>
         </div>
       )}
     </div>

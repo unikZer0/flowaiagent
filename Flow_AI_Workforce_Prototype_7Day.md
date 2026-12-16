@@ -40,7 +40,7 @@ Do not assume those specifications describe implemented code. Inspect actual sou
 | UI | Landing/pitch (optional), My Agents, Agent setup, Connections, Tasks/Activity and approval view | Minimal complete user journey |
 | Logs | Redacted structured metadata, bounded retention, cleanup | Inspect result without sensitive logs |
 | Gmail extension | Customer-authorized full Gmail mailbox access in web chat and LINE | OAuth, read tools, and approval-gated new outbound email implemented. Other mailbox changes are pending. |
-| Not now | Full admin CMS, live billing, 5-model compatibility, full Calendar integration, Sheets, Microsoft, Odoo, document format suite, production tenancy onboarding | Full product remains on V1.6 roadmap |
+| Not now | Full admin CMS, live billing, 5-model compatibility, full Calendar integration, Sheets, Microsoft, production Odoo onboarding, document format suite, production tenancy onboarding | Full product remains on V1.6 roadmap |
 
 No MCP, generic external API builder, browser/RPA, web search, arbitrary code execution or business-data deletion. No hardcoded workflows, package prices, role-specific engines, prompts tied to demo file IDs, or fake success. Demo fixture data is allowed and must be labeled, loaded from configuration/migrations/test fixtures rather than buried in business logic. Demo mode must never grant access in production. Do not market simulated billing as real payment.
 
@@ -185,6 +185,7 @@ Gmail OAuth, mailbox assignment, search, and message reading are implemented. Ne
 - Gate: schedule confirmation, three accelerated real scheduler occurrences, restart recovery, no duplicate occurrence, pause stops runs, unpaid/expired blocks scheduler, context expiry does not remove confirmed assignments.
 
 ### PR06 — Human approval and verified write (Day 6)
+- Odoo 19 JSON-2 add-on for the configured demo owner. Read allowlisted models and propose project task creation or name and stage updates for approval. Customer connection support and additional Odoo writes remain deferred.
 - Calendar add-on approved for the demo. Request Calendar consent in the existing Google Workspace sign-in. Propose one timed event on the primary Calendar with explicit guests, use web or LINE approval, and verify the created event before reporting success.
 - Add approval UI and LINE postback. Store exact proposal in restricted customer Drive, with canonical digest/version and expiry in PostgreSQL. Bind approver identity and opaque single-use postback token. Show proposal before approving.
 - Stop run without retaining an active goroutine; decision atomically consumed, approved payload retrieved and validated, subscription/tool/connection/approver and document revision checked again before external write. Changes require new approval. Reject/expiry does not write. Use revision precondition when supported; ambiguous external writes need reconciliation, never blind retry.

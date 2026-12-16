@@ -14,10 +14,14 @@ type connectionStoreFixture struct {
 	credential []byte
 }
 
-func (s *connectionStoreFixture) Create(_ context.Context, _, id, label, _ string, credential, _ []byte) (repositories.DemoConnection, error) {
+func (s *connectionStoreFixture) Create(_ context.Context, _, id, label, _ string, credential, _ []byte, _ ...string) (repositories.DemoConnection, error) {
 	s.entry = repositories.DemoConnection{ID: id, Label: label, Status: "pending"}
 	s.credential = credential
 	return s.entry, nil
+}
+
+func (s *connectionStoreFixture) ConnectionProvider(context.Context, string, string) (string, error) {
+	return "gemini", nil
 }
 
 func (s *connectionStoreFixture) Credential(context.Context, string, string) ([]byte, error) {

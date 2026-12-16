@@ -104,13 +104,14 @@ export interface Execution {
   id: string;
   agent_id: string;
   task_id: string | null;
+  session_id?: string;
   status: ExecutionStatus;
   created_at: string;
   result_ref: string | null;
   error_code: string | null;
   /** UI proposal: what the owner asked, as sent from LINE or the web. */
   request?: string;
-  /** UI proposal: where the request came from. */
+  /** Channel that initiated the execution. */
   channel?: "line" | "web" | "routine";
   /** UI proposal: ordered steps for the activity view. */
   steps?: ExecutionStep[];
@@ -132,10 +133,12 @@ export interface Task {
   schedule: { kind: ScheduleKind; run_at?: string; cron?: string; timezone: string };
   status: "pending_confirmation" | "active" | "paused" | "cancelled";
   next_run_at: string | null;
+  proposed_instructions?: string;
+  delay_after_confirmation_seconds?: number;
   version: number;
   /** UI proposal: the schedule written the way the owner said it. */
   schedule_text?: string;
-  last_run?: { at: string; status: ExecutionStatus } | null;
+  last_run?: { at: string; status: ExecutionStatus; execution_id?: string } | null;
 }
 
 export type TaskAction = "confirm" | "pause" | "resume" | "cancel";
@@ -169,6 +172,7 @@ export interface Approval {
   /** Backend: a Gmail message waiting to be sent. */
   gmail_message?: { to: string[]; subject: string; body: string };
   /** Backend: a calendar event waiting to be created. */
+  odoo_task_change?: { action: "create" | "update"; record_id?: number; project_id?: number; name?: string; stage_id?: number; previous_name?: string; previous_stage_id?: number };
   calendar_event?: { title: string; start: string; end: string; timezone: string; guests: string[] };
   requested_at?: string;
 }

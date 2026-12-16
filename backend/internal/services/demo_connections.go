@@ -16,12 +16,13 @@ import (
 	"flow-ai-workforce/backend/internal/repositories"
 
 	"github.com/google/uuid"
+	"google.golang.org/adk/v2/model"
 	"google.golang.org/genai"
 )
 
 var (
-	ErrConnectionInput       = errors.New("provide a Gemini API key and a label of 1–200 characters")
-	ErrConnectionUnavailable = errors.New("Gemini could not verify the connection")
+	ErrConnectionInput       = errors.New("provide a supported model API key and a label of 1–200 characters")
+	ErrConnectionUnavailable = errors.New("The model provider could not verify the connection")
 )
 
 type Connection struct {
@@ -33,8 +34,9 @@ type Connection struct {
 }
 
 type DemoConnectionStore interface {
-	ConnectedGeminiCredential(context.Context, string, string) ([]byte, error)
-	Create(context.Context, string, string, string, string, []byte, []byte) (repositories.DemoConnection, error)
+	ConnectionProvider(context.Context, string, string) (string, error)
+	ConnectedModelCredential(context.Context, string, string) ([]byte, error)
+	Create(context.Context, string, string, string, string, []byte, []byte, ...string) (repositories.DemoConnection, error)
 	List(context.Context, string, int, int) ([]repositories.DemoConnection, int, error)
 	Credential(context.Context, string, string) ([]byte, error)
 	RecordTest(context.Context, string, string, string) (repositories.DemoConnection, error)
@@ -94,7 +96,7 @@ func NewDemoConnections(store DemoConnectionStore, key []byte, model string) (*D
 
 func (s *DemoConnections) Create(ctx context.Context, company, requestKey, provider, label, key string) (Connection, error) {
 	label = strings.TrimSpace(label)
-	if provider != "gemini" || label == "" || utf8.RuneCountInString(label) > 200 ||
+	if (provider != "gemini" && provider != "openai") || label == "" || utf8.RuneCountInString(label) > 200 ||
 		key == "" || len(key) > 4096 || key != strings.TrimSpace(key) {
 		return Connection{}, ErrConnectionInput
 	}
@@ -106,7 +108,7 @@ func (s *DemoConnections) Create(ctx context.Context, company, requestKey, provi
 	digest.Write(payload)
 	id := uuid.NewString()
 	credential := s.credentials.Seal(nil, nil, []byte(key), []byte(company+":"+id))
-	entry, err := s.store.Create(ctx, company, id, label, requestKey, credential, digest.Sum(nil))
+	entry, err := s.store.Create(ctx, company, id, label, requestKey, credential, digest.Sum(nil), provider)
 	return connectionMetadata(entry), err
 }
 
@@ -128,8 +130,29 @@ func (s *DemoConnections) Test(ctx context.Context, company, id string) (Connect
 	if err != nil {
 		return Connection{}, err
 	}
-	valid, err := s.checkModel(ctx, string(key))
-	clear(key)
+	defer clear(key)
+	provider, err := s.store.ConnectionProvider(ctx, company, id)
+	if err != nil {
+		return Connection{}, err
+	}
+	var valid bool
+	if provider == "openai" {
+		testCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+		defer cancel()
+		_, callErr := newOpenAIModel(string(key)).complete(testCtx, &model.LLMRequest{
+			Contents: []*genai.Content{genai.NewContentFromText("Reply with OK.", genai.RoleUser)},
+			Config:   &genai.GenerateContentConfig{MaxOutputTokens: 64},
+		})
+		valid = callErr == nil
+		if callErr != nil {
+			code := modelHTTPStatus(callErr)
+			if code != 401 && code != 403 && code != 404 {
+				return Connection{}, ErrConnectionUnavailable
+			}
+		}
+	} else {
+		valid, err = s.checkModel(ctx, string(key))
+	}
 	if err != nil {
 		return Connection{}, err
 	}
@@ -146,7 +169,7 @@ func (s *DemoConnections) Revoke(ctx context.Context, company, id string) error 
 }
 
 func (s *DemoConnections) runtimeKey(ctx context.Context, company, id string) ([]byte, error) {
-	credential, err := s.store.ConnectedGeminiCredential(ctx, company, id)
+	credential, err := s.store.ConnectedModelCredential(ctx, company, id)
 	if err != nil {
 		return nil, err
 	}

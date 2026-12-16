@@ -28,10 +28,11 @@ func (r DemoExecutions) WorkerSchedules(ctx context.Context, company, member, ag
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (models.Task, error) { return scanTask(row) })
 }
 
-func scanTask(row pgx.Row) (models.Task, error) {
+func scanTask(row pgx.Row, extra ...any) (models.Task, error) {
 	var t models.Task
 	var schedule []byte
-	err := row.Scan(&t.ID, &t.CompanyID, &t.MemberID, &t.AgentID, &t.Title, &t.DriveID, &t.FileID, &t.Digest, &schedule, &t.Status, &t.NextRunAt, &t.Version, &t.LineConnection, &t.LineUser)
+	fields := []any{&t.ID, &t.CompanyID, &t.MemberID, &t.AgentID, &t.Title, &t.DriveID, &t.FileID, &t.Digest, &schedule, &t.Status, &t.NextRunAt, &t.Version, &t.LineConnection, &t.LineUser}
+	err := row.Scan(append(fields, extra...)...)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return t, ErrTaskMissing
 	}
@@ -51,17 +52,24 @@ func (r DemoExecutions) Tasks(ctx context.Context, company, member string, limit
 	if err := r.DB.QueryRow(ctx, "SELECT count(*) FROM demo_tasks WHERE company_id=$1 AND member_id=$2", company, member).Scan(&total); err != nil {
 		return nil, 0, err
 	}
-	rows, err := r.DB.Query(ctx, "SELECT "+taskColumns+" FROM demo_tasks WHERE company_id=$1 AND member_id=$2 ORDER BY id LIMIT $3 OFFSET $4", company, member, limit, offset)
+	rows, err := r.DB.Query(ctx, "SELECT "+taskColumns+`,
+        (SELECT jsonb_build_object('execution_id', e.id, 'at', coalesce(e.scheduled_for,e.created_at), 'status', e.status)
+         FROM demo_executions e WHERE e.task_id=t.id AND e.company_id=t.company_id AND e.member_id=t.member_id
+         ORDER BY e.created_at DESC,e.id DESC LIMIT 1)
+        FROM demo_tasks t WHERE company_id=$1 AND member_id=$2
+        ORDER BY next_run_at NULLS LAST,id LIMIT $3 OFFSET $4`, company, member, limit, offset)
 	if err != nil {
 		return nil, 0, err
 	}
 	defer rows.Close()
 	tasks := []models.Task{}
 	for rows.Next() {
-		item, err := scanTask(rows)
+		var lastRun *models.TaskRun
+		item, err := scanTask(rows, &lastRun)
 		if err != nil {
 			return nil, 0, err
 		}
+		item.LastRun = lastRun
 		tasks = append(tasks, item)
 	}
 	return tasks, total, rows.Err()

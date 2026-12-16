@@ -1,5 +1,4 @@
 import {
-  Activity,
   CalendarClock,
   LayoutDashboard,
   LogOut,
@@ -15,6 +14,7 @@ import {
 import { useEffect, useState } from "react";
 import { FlowMark } from "../../components/FlowMark";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
+import { useChat } from "../chat/useChat";
 import { usingMocks } from "../../services/api/flowApi";
 import { useSession } from "../auth/SessionProvider";
 import { MobileNav } from "./MobileNav";
@@ -23,7 +23,6 @@ import { useAccountMenu, useShellData } from "./useShellData";
 const NAV = [
   { to: "/overview", label: "ภาพรวม", Icon: LayoutDashboard },
   { to: "/chat", label: "แชต", Icon: MessageCircle },
-  { to: "/activity", label: "กิจกรรม", Icon: Activity },
   { to: "/approvals", label: "รออนุมัติ", Icon: ShieldCheck },
   { to: "/brief", label: "Brief", Icon: CalendarClock },
 ];
@@ -35,6 +34,7 @@ const SETTINGS = [
 ];
 
 export function AppShell() {
+  const chat = useChat();
   const { signOut } = useSession();
   const { shopName, pendingApprovals, setupIncomplete } = useShellData();
   const { pathname } = useLocation();
@@ -94,7 +94,7 @@ export function AppShell() {
       />
       <main className="main">
         <div key={pathname} className="page-enter">
-          <Outlet />
+          <Outlet context={chat} />
         </div>
       </main>
     </div>

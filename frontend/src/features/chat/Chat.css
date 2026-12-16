@@ -18,6 +18,29 @@
   animation: chat-arrive 420ms var(--ease) both;
 }
 
+.chat-page.has-messages {
+  height: calc(100dvh - 24px);
+  min-height: 0;
+  justify-content: flex-start;
+  padding-block: 0 16px;
+}
+
+.chat-page.has-messages .chat-compose-wrap {
+  flex: 0 0 auto;
+}
+
+@media (max-width: 900px) {
+  .chat-page.has-messages {
+    height: calc(100dvh - 132px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  }
+}
+
+@media (max-width: 560px) {
+  .chat-page.has-messages {
+    height: calc(100dvh - 164px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  }
+}
+
 .chat-welcome h1 {
   font-size: 2.5rem;
   font-weight: 500;
@@ -188,6 +211,7 @@
 .chat-thread {
   display: flex;
   flex: 1;
+  min-height: 0;
   flex-direction: column;
   gap: 24px;
   width: min(100%, 820px);
@@ -204,7 +228,39 @@
 }
 
 .chat-message.is-user {
-  justify-content: flex-end;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.chat-message-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+}
+
+.chat-message-actions button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.chat-message-actions button:is(:hover, :focus-visible) {
+  background: var(--brand-soft);
+}
+
+.chat-message-actions button:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 .chat-avatar {
@@ -337,6 +393,12 @@
   margin: 0;
 }
 
+.chat-reply > .approval {
+  width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .chat-trail {
   display: flex;
   flex-direction: column;
@@ -396,6 +458,77 @@ a.chat-result:hover {
 
 .chat-reply-text {
   white-space: pre-wrap;
+}
+
+.chat-reply-markdown {
+  width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.chat-reply-markdown > * {
+  margin: 0;
+}
+
+.chat-reply-markdown > * + * {
+  margin-top: 14px;
+}
+
+.chat-reply-markdown :is(h1, h2, h3, h4, h5, h6) {
+  font-size: 1.05em;
+  line-height: 1.4;
+}
+
+.chat-reply-markdown :is(ol, ul) {
+  padding-inline-start: 1.4em;
+}
+
+.chat-reply-markdown li + li {
+  margin-top: 5px;
+}
+
+.chat-reply-markdown a {
+  color: var(--brand);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.chat-reply-markdown :is(pre, .chat-reply-table) {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.chat-reply-markdown code {
+  padding: 2px 4px;
+  border-radius: 4px;
+  background: var(--brand-soft);
+}
+
+.chat-reply-markdown pre {
+  padding: 10px;
+  border-radius: 8px;
+  background: var(--brand-soft);
+}
+
+.chat-reply-markdown pre code {
+  padding: 0;
+}
+
+.chat-reply-markdown table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.925em;
+}
+
+.chat-reply-markdown :is(th, td) {
+  padding: 8px 12px;
+  border-bottom: 1px solid rgba(40, 60, 100, 0.14);
+  overflow-wrap: normal;
+}
+
+.chat-reply-markdown th {
+  background: var(--brand-soft);
+  text-align: start;
 }
 
 /* Phones held sideways: little height, so keep the composer in view. */

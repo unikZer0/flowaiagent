@@ -23,8 +23,15 @@ type Task struct {
 	ID                                                                     string     `json:"id"`
 	Status                                                                 string     `json:"status"`
 	NextRunAt                                                              *time.Time `json:"next_run_at"`
+	LastRun                                                                *TaskRun   `json:"last_run,omitempty"`
 	Version                                                                int64      `json:"version"`
 	CompanyID, MemberID, DriveID, FileID, Digest, LineConnection, LineUser string     `json:"-"`
+}
+
+type TaskRun struct {
+	ExecutionID string    `json:"execution_id"`
+	At          time.Time `json:"at"`
+	Status      string    `json:"status"`
 }
 
 type ChatMessage struct {

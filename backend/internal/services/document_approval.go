@@ -22,6 +22,14 @@ type documentUpdateProposal struct {
 }
 
 func (s *DemoChat) loadApprovalPreview(ctx context.Context, approval *models.GmailApproval) error {
+	if approval.ActionType == models.ChangeOdooTask {
+		edit, err := s.odooPreview(ctx, *approval)
+		if err == nil {
+			edit.ConnectionFingerprint, edit.Revision = "", ""
+			approval.OdooTaskChange = &edit
+		}
+		return err
+	}
 	if approval.ActionType == models.CreateCalendarEvent {
 		event, err := s.calendarPreview(ctx, *approval)
 		if err == nil {

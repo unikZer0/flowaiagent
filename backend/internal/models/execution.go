@@ -8,6 +8,7 @@ type Execution struct {
 	ScheduleProposal *Task     `json:"schedule_proposal,omitempty"`
 	ID               string    `json:"id"`
 	AgentID          string    `json:"agent_id"`
+	Channel          string    `json:"channel"`
 	Status           string    `json:"status"`
 	CreatedAt        time.Time `json:"created_at"`
 	ResultRef        *string   `json:"result_ref,omitempty"`

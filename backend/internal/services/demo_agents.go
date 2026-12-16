@@ -15,7 +15,7 @@ import (
 
 var (
 	ErrAgentInput  = errors.New("provide a valid name, instructions, and model connection ID")
-	ErrAgentModel  = errors.New("select the model configured for the Gemini demo")
+	ErrAgentModel  = errors.New("select the model configured for the selected provider")
 	ErrAgentGrants = errors.New("select available tools and a connected account for each tool provider")
 )
 
@@ -49,7 +49,7 @@ func (s *DemoAgents) validate(input *models.AgentInput) error {
 		return ErrAgentInput
 	}
 	input.ModelConnectionID = id.String()
-	if input.Model != s.model {
+	if input.Model != s.model && input.Model != openAIModelName {
 		return ErrAgentModel
 	}
 	if input.ToolIDs == nil || input.ConnectionIDs == nil || len(input.ConnectionIDs) > 2 ||

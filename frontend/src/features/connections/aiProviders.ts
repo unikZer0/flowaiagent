@@ -34,6 +34,6 @@ export const aiProvider = (id: AiProviderId) => AI_PROVIDERS.find((p) => p.id ==
 // Which providers the backend accepts today. Unik's backend takes Gemini only, so the
 // rest show as "coming soon" until VITE_AI_PROVIDERS lists them. Sample data allows all.
 const enabled = new Set(
-  (import.meta.env.VITE_AI_PROVIDERS || "gemini").split(",").map((s) => s.trim()).filter(Boolean),
+  (import.meta.env.VITE_AI_PROVIDERS || "gemini,openai").split(",").map((s) => s.trim()).filter(Boolean),
 );
 export const aiProviderReady = (id: AiProviderId) => usingMocks || enabled.has(id);

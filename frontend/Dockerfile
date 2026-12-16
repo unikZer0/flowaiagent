@@ -4,6 +4,7 @@ USER node
 COPY --chown=node:node package*.json ./
 RUN npm ci
 COPY --chown=node:node . .
+ARG VITE_AI_MODEL
 RUN npm run typecheck && npm run build
 
 EXPOSE 8181

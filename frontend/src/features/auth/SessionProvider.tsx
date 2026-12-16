@@ -1,5 +1,5 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { clearToken, getToken, saveToken, setUnauthorizedHandler } from "../../services/api/apiClient";
+import { CHAT_STORAGE_KEY, clearToken, getToken, saveToken, sessionExpiresAt, setUnauthorizedHandler } from "../../services/api/apiClient";
 import { flowApi, type SocialProvider } from "../../services/api/flowApi";
 import type { LoginResult } from "../../types/api";
 
@@ -25,6 +25,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  useEffect(() => {
+    if (!signedIn) return;
+    const timer = window.setTimeout(() => {
+      clearToken();
+      setSignedIn(false);
+      setExpiredNotice(true);
+    }, Math.max(0, sessionExpiresAt() - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [signedIn]);
+
   const start = useCallback((result: LoginResult) => {
     saveToken(result.access_token, result.expires_in);
     setExpiredNotice(false);
@@ -42,6 +52,22 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   );
 
   const signOut = useCallback(() => {
+    const token = getToken();
+    const saved = sessionStorage.getItem(CHAT_STORAGE_KEY);
+    if (token && saved) {
+      try {
+        const { sessions } = JSON.parse(saved) as { sessions?: Record<string, string> };
+        for (const id of new Set(Object.values(sessions ?? {}))) {
+          void fetch(`/api/v1/sessions/${encodeURIComponent(id)}`, {
+            method: "DELETE",
+            headers: { Authorization: `Bearer ${token}` },
+            keepalive: true,
+          }).catch(() => {});
+        }
+      } catch {
+        // The local conversation is cleared even if its saved context is unreadable.
+      }
+    }
     clearToken();
     setSignedIn(false);
   }, []);

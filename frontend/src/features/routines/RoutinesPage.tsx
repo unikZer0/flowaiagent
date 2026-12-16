@@ -1,18 +1,14 @@
 import { CalendarClock, Check, Loader2, Pause, Play, Timer, Trash2 } from "lucide-react";
+import { useState } from "react";
 import { EmptyState, ErrorNotice, SkeletonList } from "../../components/StateViews";
+import { EXECUTION_STATUS, StatusBadge } from "../../components/StatusBadge";
 import type { Task } from "../../types/api";
 import { DepartmentTag } from "../departments/DepartmentTag";
 import type { Department } from "../departments/departments";
 import { useRoutines } from "./useRoutines";
+import { RoutineResult } from "./RoutineResult";
+import { formatRunTime, scheduleFrequency } from "./scheduleText";
 import "./Routines.css";
-
-const formatter = new Intl.DateTimeFormat("th-TH", {
-  weekday: "long",
-  day: "numeric",
-  month: "short",
-  hour: "2-digit",
-  minute: "2-digit",
-});
 
 export function RoutinesPage() {
   const m = useRoutines();
@@ -78,28 +74,30 @@ export function RoutinesPage() {
                 <article key={task.id} className={`card routine${task.status === "paused" ? " is-paused" : ""}`}>
                   <RoutineInfo task={task} department={m.departmentFor(task.agent_id)} />
                   <div className="routine-actions">
-                    {task.status === "active" ? (
+                    {task.status === "active" && task.next_run_at ? (
                       <button type="button" className="btn btn-secondary btn-sm" disabled={m.busy !== null} onClick={() => void m.transition(task, "pause")}>
                         <Pause size={16} aria-hidden /> หยุดชั่วคราว
                       </button>
-                    ) : (
+                    ) : task.status === "paused" && (
                       <button type="button" className="btn btn-secondary btn-sm" disabled={m.busy !== null} onClick={() => void m.transition(task, "resume")}>
                         <Play size={16} aria-hidden /> เปิดใช้อีกครั้ง
                       </button>
                     )}
-                    {task.status === "active" && (
+                    {task.status === "active" && task.next_run_at && (
                       <button type="button" className="btn btn-secondary btn-sm" disabled={m.busy !== null} onClick={() => void m.testRun(task)}>
                         {m.busy === `${task.id}:test` ? <Loader2 size={16} className="spin" aria-hidden /> : <Timer size={16} aria-hidden />}
                         ทดลองรันในอีก 1 นาที
                       </button>
                     )}
-                    <button type="button" className="btn btn-ghost btn-sm" disabled={m.busy !== null} onClick={() => void m.transition(task, "cancel")}>
-                      <Trash2 size={16} aria-hidden /> ลบ
-                    </button>
+                    {(task.next_run_at || task.status === "paused") && (
+                      <button type="button" className="btn btn-ghost btn-sm" disabled={m.busy !== null} onClick={() => void m.transition(task, "cancel")}>
+                        <Trash2 size={16} aria-hidden /> ยกเลิกตารางงาน
+                      </button>
+                    )}
                   </div>
                   {m.testRuns[task.id] && (
                     <p className="notice notice-info" role="status">
-                      <Timer size={18} aria-hidden /> ทดลองรันจะเริ่มเวลา {formatter.format(new Date(m.testRuns[task.id]))}
+                      <Timer size={18} aria-hidden /> ทดลองรันจะเริ่มเวลา {formatRunTime(m.testRuns[task.id], task.schedule.timezone)}
                       ดูได้ที่หน้าหลัก
                     </p>
                   )}
@@ -115,6 +113,8 @@ export function RoutinesPage() {
 }
 
 function RoutineInfo({ task, department }: { task: Task; department?: Department }) {
+  const [open, setOpen] = useState(false);
+  const lastRun = task.last_run;
   return (
     <div className="routine-info">
       <span className="icon-chip">
@@ -123,19 +123,33 @@ function RoutineInfo({ task, department }: { task: Task; department?: Department
       <div className="stack" style={{ gap: 4, minWidth: 0 }}>
         {department && <DepartmentTag department={department} />}
         <h3 className="routine-title">{task.title}</h3>
-        <p className="routine-when">{task.schedule_text ?? task.schedule.cron ?? "ตามเวลาที่ตั้ง"}</p>
+        <p className="routine-when">{scheduleFrequency(task)} · {task.schedule.timezone}</p>
+        {(task.schedule_text || task.schedule.cron) && <p>{task.schedule_text ?? task.schedule.cron}</p>}
         <p className="muted">
           {task.status === "pending_confirmation"
-            ? "เสนอจากข้อความ LINE ของคุณ จะยังไม่ทำงานจนกว่าคุณจะยืนยัน"
+            ? "รอยืนยันก่อนเริ่มงาน"
             : task.status === "paused"
               ? "หยุดไว้ชั่วคราว จะไม่ทำงานจนกว่าคุณจะเปิดอีกครั้ง"
               : task.next_run_at
-                ? `ครั้งต่อไป: ${formatter.format(new Date(task.next_run_at))}`
-                : "เปิดอยู่"}
+                ? `ครั้งต่อไป ${formatRunTime(task.next_run_at, task.schedule.timezone)}`
+                : "ไม่มีรอบถัดไป"}
         </p>
+        {lastRun && (
+          <>
+            <p>รอบล่าสุด {formatRunTime(lastRun.at, task.schedule.timezone)} {" "}
+              <StatusBadge info={EXECUTION_STATUS[lastRun.status]} />
+            </p>
+            {lastRun.execution_id && (
+              <button type="button" className="btn btn-secondary btn-sm" aria-expanded={open} onClick={() => setOpen(!open)}>
+                {open ? "ซ่อนผลล่าสุด" : "ดูผลล่าสุด"}
+              </button>
+            )}
+            {open && lastRun.execution_id && <RoutineResult key={lastRun.execution_id} executionId={lastRun.execution_id} />}
+          </>
+        )}
       </div>
       <span className={`badge ${task.status === "active" ? "badge-success" : task.status === "paused" ? "badge-neutral" : "badge-warning"}`}>
-        {task.status === "active" ? "เปิดอยู่" : task.status === "paused" ? "หยุดชั่วคราว" : "รอคุณยืนยัน"}
+        {task.status === "active" ? (task.next_run_at ? "เปิดอยู่" : "ไม่มีรอบถัดไป") : task.status === "paused" ? "หยุดชั่วคราว" : "รอคุณยืนยัน"}
       </span>
     </div>
   );

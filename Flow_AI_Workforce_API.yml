@@ -3185,6 +3185,14 @@ components:
           type: string
           format: date-time
           nullable: true
+        last_run:
+          type: object
+          description: Latest execution for the assignment when returned in the task list.
+          required: [execution_id, at, status]
+          properties:
+            execution_id: {type: string, format: uuid}
+            at: {type: string, format: date-time}
+            status: {type: string}
         version:
           type: integer
           minimum: 1
@@ -3230,6 +3238,9 @@ components:
       type: object
       additionalProperties: false
       properties:
+        channel:
+          type: string
+          enum: [web, line, routine]
         id:
           type: string
           format: uuid
@@ -3290,6 +3301,18 @@ components:
           type: string
           description: Authorized immutable proposal reference in customer-controlled storage, bound to action_digest;
             no raw business payload.
+        odoo_task_change:
+          type: object
+          description: Exact Odoo project task proposal shown to its authorized approver.
+          required: [action]
+          properties:
+            action: {type: string, enum: [create, update]}
+            record_id: {type: integer}
+            project_id: {type: integer}
+            name: {type: string}
+            stage_id: {type: integer}
+            previous_name: {type: string}
+            previous_stage_id: {type: integer}
         calendar_event:
           type: object
           description: Proposed event on the primary Google Calendar, shown only to the authorized approver.

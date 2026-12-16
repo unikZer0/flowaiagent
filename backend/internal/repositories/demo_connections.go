@@ -37,17 +37,21 @@ func (r DemoConnections) Migrate(ctx context.Context) error {
 	})
 }
 
-func (r DemoConnections) Create(ctx context.Context, company, id, label, requestKey string, credential, digest []byte) (DemoConnection, error) {
+func (r DemoConnections) Create(ctx context.Context, company, id, label, requestKey string, credential, digest []byte, providers ...string) (DemoConnection, error) {
+	provider := "gemini"
+	if len(providers) > 0 {
+		provider = providers[0]
+	}
 	var entry DemoConnection
-	err := r.DB.QueryRow(ctx, `INSERT INTO demo_connections (company_id, id, label, credential, request_key, request_digest)
-VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (company_id, request_key) DO NOTHING RETURNING id, label, status`,
-		company, id, label, credential, requestKey, digest).
-		Scan(&entry.ID, &entry.Label, &entry.Status)
+	err := r.DB.QueryRow(ctx, `INSERT INTO demo_connections (company_id, id, label, credential, request_key, request_digest,provider)
+VALUES ($1, $2, $3, $4, $5, $6,$7) ON CONFLICT (company_id, request_key) DO NOTHING RETURNING id, label, status,provider`,
+		company, id, label, credential, requestKey, digest, provider).
+		Scan(&entry.ID, &entry.Label, &entry.Status, &entry.Provider)
 	if errors.Is(err, pgx.ErrNoRows) {
 		var savedDigest []byte
-		err = r.DB.QueryRow(ctx, `SELECT id, label, status, request_digest FROM demo_connections
-WHERE company_id = $1 AND request_key = $2 AND provider = 'gemini'`, company, requestKey).Scan(&entry.ID, &entry.Label, &entry.Status, &savedDigest)
-		if err == nil && !bytes.Equal(savedDigest, digest) {
+		err = r.DB.QueryRow(ctx, `SELECT id, label, status, request_digest,provider FROM demo_connections
+WHERE company_id = $1 AND request_key = $2`, company, requestKey).Scan(&entry.ID, &entry.Label, &entry.Status, &savedDigest, &entry.Provider)
+		if err == nil && (entry.Provider != provider || !bytes.Equal(savedDigest, digest)) {
 			err = ErrConnectionRequestConflict
 		}
 	}
@@ -74,7 +78,7 @@ WHERE company_id = $1 ORDER BY id LIMIT $2 OFFSET $3`, company, limit, offset)
 
 func (r DemoConnections) Credential(ctx context.Context, company, id string) ([]byte, error) {
 	var credential []byte
-	err := r.DB.QueryRow(ctx, "SELECT credential FROM demo_connections WHERE company_id = $1 AND id = $2 AND provider = 'gemini'", company, id).Scan(&credential)
+	err := r.DB.QueryRow(ctx, "SELECT credential FROM demo_connections WHERE company_id = $1 AND id = $2 AND provider IN ('gemini','openai')", company, id).Scan(&credential)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return nil, ErrConnectionNotFound
@@ -93,8 +97,8 @@ func (r DemoConnections) RecordTest(ctx context.Context, company, id, status str
 			return err
 		}
 		err := tx.QueryRow(ctx, `UPDATE demo_connections SET status = $3
-WHERE company_id = $1 AND id = $2 AND provider = 'gemini' AND status <> 'revoked' RETURNING id, label, status`,
-			company, id, status).Scan(&entry.ID, &entry.Label, &entry.Status)
+WHERE company_id = $1 AND id = $2 AND provider IN ('gemini','openai') AND status <> 'revoked' RETURNING id, label, status,provider`,
+			company, id, status).Scan(&entry.ID, &entry.Label, &entry.Status, &entry.Provider)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrConnectionChanged
 		}
@@ -227,10 +231,10 @@ func (r DemoConnections) ConnectionProvider(ctx context.Context, company, id str
 	return provider, err
 }
 
-func (r DemoConnections) ConnectedGeminiCredential(ctx context.Context, company, id string) ([]byte, error) {
+func (r DemoConnections) ConnectedModelCredential(ctx context.Context, company, id string) ([]byte, error) {
 	var credential []byte
 	err := r.DB.QueryRow(ctx, `SELECT c.credential FROM demo_connections c JOIN demo_companies d ON c.company_id=d.id
-WHERE c.company_id=$1 AND c.id=$2 AND c.provider='gemini' AND c.status='connected' AND d.entitled`, company, id).Scan(&credential)
+WHERE c.company_id=$1 AND c.id=$2 AND c.provider IN ('gemini','openai') AND c.status='connected' AND d.entitled`, company, id).Scan(&credential)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = ErrConnectionNotFound
 	}

@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"strings"
 
 	"flow-ai-workforce/backend/internal/models"
@@ -59,6 +60,7 @@ func (s Line) acceptGmailPostback(ctx context.Context, company, connection, toke
 		return nil
 	}
 	document := approval.ActionType == models.PrepareGoogleUpdate
+	odoo := approval.ActionType == models.ChangeOdooTask
 	calendar := approval.ActionType == models.CreateCalendarEvent
 	text := "This approval has already been handled or expired."
 	if approval.Status == "pending" {
@@ -69,6 +71,10 @@ func (s Line) acceptGmailPostback(ctx context.Context, company, connection, toke
 			text = "The private proposal is unavailable. No change was applied."
 		case err != nil:
 			return err
+		case odoo && data[2] == "approve":
+			text = "Confirmed. I will apply the Odoo task change and send the verified result here."
+		case odoo:
+			text = "Rejected. No Odoo task was changed."
 		case calendar && data[2] == "approve":
 			text = "Confirmed. I will create the Calendar event and send the verified link here."
 		case calendar:
@@ -93,6 +99,23 @@ func (s Line) gmailApprovalCard(ctx context.Context, item repositories.ClaimedEx
 	}
 	if approval.Status != "pending" {
 		return []any{map[string]string{"type": "text", "text": "This approval is no longer pending."}}, nil
+	}
+	if approval.ActionType == models.ChangeOdooTask {
+		change, err := s.Chat.odooPreview(ctx, approval)
+		if err != nil {
+			return nil, err
+		}
+		lines := []string{fmt.Sprintf("Create a task in project #%d", change.ProjectID)}
+		if change.Action == "update" {
+			lines = []string{fmt.Sprintf("Update task #%d: %s", change.RecordID, change.PreviousName)}
+		}
+		if change.Name != "" {
+			lines = append(lines, "New name: "+change.Name)
+		}
+		if change.StageID > 0 {
+			lines = append(lines, fmt.Sprintf("Stage: #%d", change.StageID))
+		}
+		return lineApprovalCard(s.Chat.digestKey, item, approval.Digest, "Review Odoo task", "Approve Odoo change", lines, nil), nil
 	}
 	if approval.ActionType == models.CreateCalendarEvent {
 		event, err := s.Chat.calendarPreview(ctx, approval)

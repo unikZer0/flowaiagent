@@ -96,6 +96,26 @@ function DepartmentSection({ group, m }: { group: DepartmentGroup; m: Model }) {
               agent={agent}
               busy={m.toggling === agent.id}
               onToggle={() => void m.toggle(agent)}
+              modelSelector={
+                m.modelConnections.length > 0 && (
+                  <label>
+                    AI model{" "}
+                    <select
+                      value={agent.model_connection_id}
+                      disabled={m.switchingModel !== null}
+                      onChange={(event) => void m.switchModel(agent, event.target.value)}
+                    >
+                      {!m.modelConnections.some((connection) => connection.id === agent.model_connection_id) &&
+                        <option value={agent.model_connection_id} disabled>{agent.model}</option>}
+                      {m.modelConnections.map((connection) => (
+                        <option key={connection.id} value={connection.id}>
+                          {connection.provider === "openai" ? "OpenAI" : "Gemini"} · {connection.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )
+              }
               drive={
                 lacksDrive(agent) && (
                   <span className="assistant-drive">
@@ -165,9 +185,10 @@ interface AssistantRowProps {
   onToggle: () => void;
   /** Shown when the assistant cannot use Drive yet. */
   drive?: ReactNode;
+  modelSelector?: ReactNode;
 }
 
-function AssistantRow({ agent, busy, onToggle, drive }: AssistantRowProps) {
+function AssistantRow({ agent, busy, onToggle, drive, modelSelector }: AssistantRowProps) {
   return (
     <li className="card assistant">
       <span className="icon-chip ai">
@@ -177,6 +198,7 @@ function AssistantRow({ agent, busy, onToggle, drive }: AssistantRowProps) {
         <h3 className="assistant-name">{agent.name}</h3>
         <p className="assistant-brief">{agent.instructions}</p>
         {drive}
+        {modelSelector}
       </div>
       <label className="switch">
         <input type="checkbox" role="switch" checked={agent.active} disabled={busy} onChange={onToggle} />

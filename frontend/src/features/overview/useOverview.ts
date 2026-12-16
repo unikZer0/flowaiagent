@@ -1,10 +1,19 @@
 import { useResource } from "../../hooks/useResource";
 import { flowApi } from "../../services/api/flowApi";
 import { documentLink } from "../../services/documentLink";
+import type { Execution } from "../../types/api";
 import { deriveSetup } from "../connections/useConnections";
 import { type Department, departmentOfAgent } from "../departments/departments";
 
 const briefTime = new Intl.DateTimeFormat("th-TH", { timeZone: "Asia/Bangkok", dateStyle: "medium", timeStyle: "short" });
+
+const activeStatuses: Execution["status"][] = [
+  "queued", "running", "verifying", "waiting_for_approval", "waiting_for_information",
+];
+
+export function isActiveExecution(execution: Execution) {
+  return activeStatuses.includes(execution.status);
+}
 
 /** Everything the overview needs, derived from the existing list endpoints. */
 export function useOverview() {

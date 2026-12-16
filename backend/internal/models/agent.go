@@ -9,6 +9,8 @@ func IsGmailTool(id string) bool {
 	return id == SearchGmailMessages || id == ReadGmailMessage || id == SendGmailMessage
 }
 
+const OpenAIModel = "gpt-4.1-mini"
+
 type AgentInput struct {
 	Name              string   `json:"name"`
 	Instructions      string   `json:"instructions"`

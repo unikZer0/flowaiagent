@@ -33,8 +33,9 @@ ALTER TABLE demo_gmail_approvals ADD COLUMN IF NOT EXISTS action_type text NOT N
 ALTER TABLE demo_gmail_approvals ALTER COLUMN gmail_id DROP NOT NULL;
 DO $$
 BEGIN
- IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='demo_gmail_approvals'::regclass AND conname='demo_approval_supported_action') THEN
+ IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='demo_gmail_approvals'::regclass AND conname='demo_approval_supported_action' AND pg_get_constraintdef(oid) LIKE '%change_odoo_task%') THEN
+  ALTER TABLE demo_gmail_approvals DROP CONSTRAINT IF EXISTS demo_approval_supported_action;
   ALTER TABLE demo_gmail_approvals DROP CONSTRAINT IF EXISTS demo_gmail_approvals_action_type_check;
-  ALTER TABLE demo_gmail_approvals ADD CONSTRAINT demo_approval_supported_action CHECK (action_type IN ('send_gmail_message','prepare_google_update','create_calendar_event'));
+  ALTER TABLE demo_gmail_approvals ADD CONSTRAINT demo_approval_supported_action CHECK (action_type IN ('send_gmail_message','prepare_google_update','create_calendar_event','change_odoo_task'));
  END IF;
 END $$;

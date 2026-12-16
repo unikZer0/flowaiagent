@@ -32,7 +32,7 @@ type ClaimedExecution struct {
 	ScheduledFor                     *time.Time
 }
 
-const executionColumns = "id, agent_id, status, created_at, result_ref, error_code, session_id, task_id"
+const executionColumns = "id, agent_id, status, created_at, result_ref, error_code, session_id, task_id, CASE WHEN task_id IS NOT NULL THEN 'routine' WHEN line_connection_id IS NOT NULL THEN 'line' ELSE 'web' END"
 
 func (r DemoExecutions) Migrate(ctx context.Context) error {
 	return pgx.BeginFunc(ctx, r.DB, func(tx pgx.Tx) error {
@@ -49,7 +49,7 @@ func (r DemoExecutions) Migrate(ctx context.Context) error {
 
 func scanExecution(row pgx.Row) (models.Execution, error) {
 	var item models.Execution
-	err := row.Scan(&item.ID, &item.AgentID, &item.Status, &item.CreatedAt, &item.ResultRef, &item.ErrorCode, &item.SessionID, &item.TaskID)
+	err := row.Scan(&item.ID, &item.AgentID, &item.Status, &item.CreatedAt, &item.ResultRef, &item.ErrorCode, &item.SessionID, &item.TaskID, &item.Channel)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = ErrExecutionMissing
 	}

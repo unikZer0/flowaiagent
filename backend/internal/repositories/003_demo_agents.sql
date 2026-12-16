@@ -20,3 +20,5 @@ CREATE TABLE IF NOT EXISTS demo_agents (
 
 CREATE INDEX IF NOT EXISTS demo_agents_company_connection_idx
     ON demo_agents (company_id, model_connection_id);
+
+ALTER TABLE demo_agents ADD COLUMN IF NOT EXISTS deleted_at timestamptz;

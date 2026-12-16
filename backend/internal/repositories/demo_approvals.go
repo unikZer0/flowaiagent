@@ -85,8 +85,8 @@ func (r DemoExecutions) ConsumeGmailApproval(ctx context.Context, approval model
           JOIN demo_connections d ON d.id=p.drive_id AND d.company_id=c.id
           WHERE a.id=e.agent_id AND c.id=e.company_id AND a.active AND m.active AND c.entitled
           AND a.version=p.agent_version AND d.provider='google' AND d.status='connected'
-          AND d.id::text=ANY(a.connection_ids) AND p.action_type=ANY(a.tool_ids)
-          AND (p.action_type IN ('prepare_google_update','create_calendar_event') OR
+          AND d.id::text=ANY(a.connection_ids) AND (p.action_type=ANY(a.tool_ids) OR p.action_type='change_odoo_task')
+          AND (p.action_type IN ('prepare_google_update','create_calendar_event','change_odoo_task') OR
             (g.provider='gmail' AND g.status='connected' AND g.id::text=ANY(a.connection_ids))))`, approval.ID, approval.Digest)
 	if err == nil && tag.RowsAffected() != 1 {
 		return ErrApprovalUnavailable

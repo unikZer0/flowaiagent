@@ -50,17 +50,17 @@ func scanDemoAgent(row pgx.Row) (models.Agent, error) {
 }
 
 func (r DemoAgents) Get(ctx context.Context, company, id string) (models.Agent, error) {
-	return scanDemoAgent(r.DB.QueryRow(ctx, "SELECT "+agentColumns+" FROM demo_agents WHERE company_id = $1 AND id = $2", company, id))
+	return scanDemoAgent(r.DB.QueryRow(ctx, "SELECT "+agentColumns+" FROM demo_agents WHERE company_id = $1 AND id = $2 AND deleted_at IS NULL", company, id))
 }
 
 func (r DemoAgents) List(ctx context.Context, company string, limit, offset int) ([]models.Agent, int, error) {
 	result := make([]models.Agent, 0)
 	var total int
 	err := pgx.BeginTxFunc(ctx, r.DB, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
-		if err := tx.QueryRow(ctx, "SELECT count(*) FROM demo_agents WHERE company_id = $1", company).Scan(&total); err != nil {
+		if err := tx.QueryRow(ctx, "SELECT count(*) FROM demo_agents WHERE company_id = $1 AND deleted_at IS NULL", company).Scan(&total); err != nil {
 			return err
 		}
-		rows, err := tx.Query(ctx, "SELECT "+agentColumns+" FROM demo_agents WHERE company_id = $1 ORDER BY id LIMIT $2 OFFSET $3", company, limit, offset)
+		rows, err := tx.Query(ctx, "SELECT "+agentColumns+" FROM demo_agents WHERE company_id = $1 AND deleted_at IS NULL ORDER BY id LIMIT $2 OFFSET $3", company, limit, offset)
 		if err != nil {
 			return err
 		}
@@ -86,10 +86,13 @@ func lockDemoCompany(ctx context.Context, tx pgx.Tx, company string, entitled bo
 	return err
 }
 
-func checkAgentConnection(ctx context.Context, tx pgx.Tx, company, id string, active bool) error {
-	var status string
-	err := tx.QueryRow(ctx, "SELECT status FROM demo_connections WHERE company_id = $1 AND id = $2 AND provider = 'gemini'", company, id).Scan(&status)
+func checkAgentConnection(ctx context.Context, tx pgx.Tx, company, id, model string, active bool) error {
+	var status, provider string
+	err := tx.QueryRow(ctx, "SELECT status,provider FROM demo_connections WHERE company_id = $1 AND id = $2 AND provider IN ('gemini','openai')", company, id).Scan(&status, &provider)
 	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrAgentConnection
+	}
+	if err == nil && (provider == "openai") != (model == models.OpenAIModel) {
 		return ErrAgentConnection
 	}
 	if err == nil && active && status != "connected" {
@@ -160,20 +163,20 @@ func (r DemoAgents) Create(ctx context.Context, company, key string, digest []by
 			if !bytes.Equal(previousDigest, digest) {
 				return ErrAgentRequestConflict
 			}
-			result, err = scanDemoAgent(tx.QueryRow(ctx, "SELECT "+agentColumns+" FROM demo_agents WHERE company_id = $1 AND id = $2", company, previousID))
+			result, err = scanDemoAgent(tx.QueryRow(ctx, "SELECT "+agentColumns+" FROM demo_agents WHERE company_id = $1 AND id = $2 AND deleted_at IS NULL", company, previousID))
 			return err
 		}
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
 		var count int
-		if err := tx.QueryRow(ctx, "SELECT count(*) FROM demo_agents WHERE company_id = $1", company).Scan(&count); err != nil {
+		if err := tx.QueryRow(ctx, "SELECT count(*) FROM demo_agents WHERE company_id = $1 AND deleted_at IS NULL", company).Scan(&count); err != nil {
 			return err
 		}
 		if count >= quota {
 			return ErrAgentQuota
 		}
-		if err := checkAgentConnection(ctx, tx, company, input.ModelConnectionID, false); err != nil {
+		if err := checkAgentConnection(ctx, tx, company, input.ModelConnectionID, input.Model, false); err != nil {
 			return err
 		}
 		if err := checkToolConnections(ctx, tx, company, input); err != nil {
@@ -190,7 +193,7 @@ VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING `+agentColumns,
 
 func (r DemoAgents) Update(ctx context.Context, company, id string, version int64, input models.AgentInput) (models.Agent, error) {
 	return r.mutate(ctx, company, id, version, true, func(tx pgx.Tx, current models.Agent) (models.Agent, error) {
-		if err := checkAgentConnection(ctx, tx, company, input.ModelConnectionID, current.Active); err != nil {
+		if err := checkAgentConnection(ctx, tx, company, input.ModelConnectionID, input.Model, current.Active); err != nil {
 			return models.Agent{}, err
 		}
 		if err := checkToolConnections(ctx, tx, company, input); err != nil {
@@ -206,10 +209,10 @@ WHERE company_id=$1 AND id=$2 RETURNING `+agentColumns,
 func (r DemoAgents) Activate(ctx context.Context, company, id string, version int64, active bool, model string) (models.Agent, error) {
 	return r.mutate(ctx, company, id, version, active, func(tx pgx.Tx, current models.Agent) (models.Agent, error) {
 		if active {
-			if current.Model != model {
+			if current.Model != model && current.Model != models.OpenAIModel {
 				return models.Agent{}, ErrAgentConnectionInactive
 			}
-			if err := checkAgentConnection(ctx, tx, company, current.ModelConnectionID, true); err != nil {
+			if err := checkAgentConnection(ctx, tx, company, current.ModelConnectionID, current.Model, true); err != nil {
 				return models.Agent{}, err
 			}
 			if err := checkToolConnections(ctx, tx, company, current.AgentInput); err != nil {
@@ -228,7 +231,7 @@ func (r DemoAgents) mutate(ctx context.Context, company, id string, version int6
 		if err := lockDemoCompany(ctx, tx, company, entitled); err != nil {
 			return err
 		}
-		current, err := scanDemoAgent(tx.QueryRow(ctx, "SELECT "+agentColumns+" FROM demo_agents WHERE company_id=$1 AND id=$2", company, id))
+		current, err := scanDemoAgent(tx.QueryRow(ctx, "SELECT "+agentColumns+" FROM demo_agents WHERE company_id=$1 AND id=$2 AND deleted_at IS NULL", company, id))
 		if err != nil {
 			return err
 		}

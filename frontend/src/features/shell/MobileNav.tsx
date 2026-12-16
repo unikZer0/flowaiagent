@@ -1,4 +1,4 @@
-import { Activity, Building2, CalendarClock, ChevronRight, Ellipsis, LayoutDashboard, LogOut, MessageCircle, Plug, ShieldCheck, Users } from "lucide-react";
+import { Building2, CalendarClock, ChevronRight, Ellipsis, LayoutDashboard, LogOut, MessageCircle, Plug, ShieldCheck, Users } from "lucide-react";
 import { NavLink, useLocation } from "react-router-dom";
 import { FlowMark } from "../../components/FlowMark";
 import { useMoreSheet } from "./useShellData";
@@ -6,7 +6,6 @@ import "./MobileNav.css";
 
 const TABS = [
   { to: "/overview", label: "ภาพรวม", Icon: LayoutDashboard },
-  { to: "/activity", label: "กิจกรรม", Icon: Activity },
   { to: "/approvals", label: "รออนุมัติ", Icon: ShieldCheck },
   { to: "/brief", label: "Brief", Icon: CalendarClock },
 ];

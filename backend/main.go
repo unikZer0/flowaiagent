@@ -228,6 +228,15 @@ func configureDemoAuth(ctx context.Context, app *echo.Echo, db *pgxpool.Pool, ca
 		return errors.New("could not migrate demo chat executions in PostgreSQL")
 	}
 	chat := services.NewDemoChat(auth, executions, cache, agents, connectionService, google)
+	if key := os.Getenv("ODOO_API_KEY"); strings.TrimSpace(key) != "" {
+		owner, err := repository.ByEmail(provisionCtx, email)
+		if err != nil {
+			return errors.New("could not resolve the Odoo demo workspace owner")
+		}
+		if err := chat.EnableDemoOdoo(owner, os.Getenv("ODOO_BASE_URL"), os.Getenv("ODOO_DATABASE"), key); err != nil {
+			return err
+		}
+	}
 	lineStore := repositories.DemoLine{DB: db}
 	if err := lineStore.Migrate(provisionCtx); err != nil {
 		return errors.New("could not migrate LINE integration in PostgreSQL")

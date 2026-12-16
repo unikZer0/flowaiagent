@@ -4,8 +4,7 @@ import { Link } from "react-router-dom";
 import { ErrorNotice, SkeletonList } from "../../components/StateViews";
 import { EXECUTION_STATUS, StatusBadge } from "../../components/StatusBadge";
 import { DepartmentTag } from "../departments/DepartmentTag";
-import { isActive } from "../home/useHome";
-import { useOverview } from "./useOverview";
+import { isActiveExecution, useOverview } from "./useOverview";
 import "./Overview.css";
 
 const relativeTime = new Intl.RelativeTimeFormat("th-TH", { numeric: "always" });
@@ -61,7 +60,7 @@ export function OverviewPage() {
               note={m.metrics.pendingApprovals === 0 ? "ไม่มีเรื่องค้าง" : undefined}
               warn={m.metrics.pendingApprovals > 0}
             />
-            <Metric to="/activity" Icon={Zap} label="งานวันนี้" value={m.metrics.jobsToday} />
+            <Metric Icon={Zap} label="งานวันนี้" value={m.metrics.jobsToday} />
           </section>
 
           <section className="card card-pad ov-brief" aria-labelledby="brief-title">
@@ -91,9 +90,7 @@ export function OverviewPage() {
                   <a className="btn btn-secondary btn-sm" href={m.briefUrl} target="_blank" rel="noreferrer">
                     <FileText size={16} aria-hidden /> เปิดเอกสาร <ExternalLink size={14} aria-hidden />
                   </a>
-                ) : (
-                  <Link to="/activity" className="ov-more">ดูกิจกรรม <ArrowRight size={15} aria-hidden /></Link>
-                )}
+                ) : null}
               </div>
             ) : (
               <div className="ov-brief-empty">
@@ -150,9 +147,6 @@ export function OverviewPage() {
               <h2 id="ov-recent-title" className="section-title">
                 งานล่าสุด
               </h2>
-              <Link to="/activity" className="ov-more">
-                ดูทั้งหมด <ArrowRight size={15} aria-hidden />
-              </Link>
             </div>
             {m.recent.length === 0 ? (
               <p className="muted">ยังไม่มีงาน</p>
@@ -163,7 +157,7 @@ export function OverviewPage() {
                     <span className="ov-recent-text">{e.request ?? e.result?.title ?? "งานของผู้ช่วย"}</span>
                     <span className="ov-recent-meta">
                       <StatusBadge info={EXECUTION_STATUS[e.status]} />
-                      <span className="muted num">{isActive(e) ? "ตอนนี้" : timeAgo(e.created_at)}</span>
+                      <span className="muted num">{isActiveExecution(e) ? "ตอนนี้" : timeAgo(e.created_at)}</span>
                     </span>
                   </li>
                 ))}
@@ -177,7 +171,7 @@ export function OverviewPage() {
 }
 
 interface MetricProps {
-  to: string;
+  to?: string;
   Icon: LucideIcon;
   label: string;
   value: number;
@@ -187,8 +181,9 @@ interface MetricProps {
 }
 
 function Metric({ to, Icon, label, value, of, note, warn }: MetricProps) {
-  return (
-    <Link to={to} className={`card ov-metric${warn ? " is-warn" : ""}`}>
+  const className = `card ov-metric${warn ? " is-warn" : ""}`;
+  const content = (
+    <>
       <span className="ov-metric-label">
         <Icon size={17} aria-hidden /> {label}
       </span>
@@ -197,6 +192,7 @@ function Metric({ to, Icon, label, value, of, note, warn }: MetricProps) {
         {of !== undefined && <small> / {of}</small>}
       </span>
       {note && <span className="ov-metric-note">{note}</span>}
-    </Link>
+    </>
   );
+  return to ? <Link to={to} className={className}>{content}</Link> : <div className={className}>{content}</div>;
 }

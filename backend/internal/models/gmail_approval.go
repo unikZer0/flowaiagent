@@ -29,18 +29,33 @@ type CalendarEvent struct {
 	Guests   []string `json:"guests"`
 }
 
+const ChangeOdooTask = "change_odoo_task"
+
+type OdooTaskChange struct {
+	Action                string `json:"action"`
+	RecordID              int64  `json:"record_id,omitempty"`
+	ProjectID             int64  `json:"project_id,omitempty"`
+	Name                  string `json:"name,omitempty"`
+	StageID               int64  `json:"stage_id,omitempty"`
+	PreviousName          string `json:"previous_name,omitempty"`
+	PreviousStageID       int64  `json:"previous_stage_id,omitempty"`
+	Revision              string `json:"revision,omitempty"`
+	ConnectionFingerprint string `json:"connection_fingerprint,omitempty"`
+}
+
 type GmailApproval struct {
-	CalendarEvent                                  *CalendarEvent `json:"calendar_event,omitempty"`
-	ID                                             string         `json:"id"`
-	ExecutionID                                    string         `json:"execution_id"`
-	ActionType                                     string         `json:"action_type"`
-	ProposalRef                                    string         `json:"proposal_ref"`
-	Digest                                         string         `json:"action_digest"`
-	Status                                         string         `json:"status"`
-	ExpiresAt                                      time.Time      `json:"expires_at"`
-	Version                                        int64          `json:"version"`
-	Preview                                        *GmailDraft    `json:"gmail_message,omitempty"`
-	DocumentEdit                                   *DocumentEdit  `json:"document_edit,omitempty"`
-	CompanyID, MemberID, AgentID, DriveID, GmailID string         `json:"-"`
-	AgentVersion                                   int64          `json:"-"`
+	OdooTaskChange                                 *OdooTaskChange `json:"odoo_task_change,omitempty"`
+	CalendarEvent                                  *CalendarEvent  `json:"calendar_event,omitempty"`
+	ID                                             string          `json:"id"`
+	ExecutionID                                    string          `json:"execution_id"`
+	ActionType                                     string          `json:"action_type"`
+	ProposalRef                                    string          `json:"proposal_ref"`
+	Digest                                         string          `json:"action_digest"`
+	Status                                         string          `json:"status"`
+	ExpiresAt                                      time.Time       `json:"expires_at"`
+	Version                                        int64           `json:"version"`
+	Preview                                        *GmailDraft     `json:"gmail_message,omitempty"`
+	DocumentEdit                                   *DocumentEdit   `json:"document_edit,omitempty"`
+	CompanyID, MemberID, AgentID, DriveID, GmailID string          `json:"-"`
+	AgentVersion                                   int64           `json:"-"`
 }

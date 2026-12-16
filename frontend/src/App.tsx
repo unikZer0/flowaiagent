@@ -5,7 +5,6 @@ import { SessionProvider, useSession } from "./features/auth/SessionProvider";
 import { SignInPage } from "./features/auth/SignInPage";
 import { ConnectionsPage } from "./features/connections/ConnectionsPage";
 import { ChatPage } from "./features/chat/ChatPage";
-import { HomePage } from "./features/home/HomePage";
 import { OverviewPage } from "./features/overview/OverviewPage";
 import { RoutinesPage } from "./features/routines/RoutinesPage";
 import { AppShell } from "./features/shell/AppShell";
@@ -44,7 +43,6 @@ function AppRoutes() {
         <Route index element={<Landing />} />
         <Route path="chat" element={<ChatPage />} />
         <Route path="overview" element={<OverviewPage />} />
-        <Route path="activity" element={<HomePage />} />
         <Route path="approvals" element={<ApprovalsPage />} />
         <Route path="brief" element={<RoutinesPage />} />
         <Route path="assistants" element={<AssistantsPage />} />

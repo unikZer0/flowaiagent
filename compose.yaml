@@ -12,6 +12,9 @@ services:
       APP_TIMEZONE: ${APP_TIMEZONE:-Asia/Bangkok}
       JWT_SIGNING_SECRET: ${JWT_SIGNING_SECRET:-}
       CREDENTIAL_ENCRYPTION_KEY_B64: ${CREDENTIAL_ENCRYPTION_KEY_B64:-}
+      ODOO_BASE_URL: ${ODOO_BASE_URL:-}
+      ODOO_DATABASE: ${ODOO_DATABASE:-}
+      ODOO_API_KEY: ${ODOO_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
       FRONTEND_BASE_URL: ${FRONTEND_BASE_URL:-http://localhost:5180}
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}
@@ -42,7 +45,10 @@ services:
       retries: 6
 
   frontend:
-    build: ./frontend
+    build:
+      context: ./frontend
+      args:
+        VITE_AI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
     environment:
       FLOW_BACKEND_ORIGIN: http://backend:8180
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}

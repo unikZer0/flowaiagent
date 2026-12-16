@@ -35,7 +35,7 @@ type DemoChat struct {
 
 func NewDemoChat(auth *DemoAuth, store repositories.DemoExecutions, cache *redis.Client,
 	agents repositories.DemoAgents, connections *DemoConnections, google *GoogleOAuth) *DemoChat {
-	return &DemoChat{auth, store, cache, chatEngine{auth, agents, connections, google}, auth.key}
+	return &DemoChat{auth, store, cache, chatEngine{auth: auth, agents: agents, connections: connections, google: google}, auth.key}
 }
 
 func (s *DemoChat) Submit(ctx context.Context, bearer, agentID, key, text, sessionID string) (models.Execution, error) {
@@ -257,7 +257,10 @@ func (s *DemoChat) run(ctx context.Context, item repositories.ClaimedExecution) 
 		go s.watchCancellation(runCtx, item.ID, cancel)
 		apply := s.sendApprovedGmail
 		stage, success, uncertain, unavailable := "gmail_send", "Email sent and verified in Gmail.", "GMAIL_SEND_UNCERTAIN", "GMAIL_APPROVAL_UNAVAILABLE"
-		if approval.ActionType == models.CreateCalendarEvent {
+		if approval.ActionType == models.ChangeOdooTask {
+			apply = s.applyApprovedOdoo
+			stage, success, uncertain, unavailable = "odoo_task_change", "Task saved and verified in Odoo.", "ODOO_WRITE_UNCERTAIN", "ODOO_TASK_UNAVAILABLE"
+		} else if approval.ActionType == models.CreateCalendarEvent {
 			apply = s.createApprovedCalendarEvent
 			stage, success, uncertain, unavailable = "calendar_create", "Event created and verified in Google Calendar.", "CALENDAR_CREATE_UNCERTAIN", "CALENDAR_APPROVAL_UNAVAILABLE"
 		} else if approval.ActionType == models.PrepareGoogleUpdate {
@@ -279,6 +282,8 @@ func (s *DemoChat) run(ctx context.Context, item repositories.ClaimedExecution) 
 			s.rememberApprovalReply(runCtx, item, result.reply)
 		case attempted:
 			status, code = "needs_reconciliation", uncertain
+		case errors.Is(err, errOdooTaskChanged):
+			code = "ODOO_TASK_CHANGED"
 		case approval.ActionType == models.PrepareGoogleUpdate && errors.Is(err, ErrGoogleEdit):
 			code = "DOCUMENT_REVISION_CHANGED"
 		default:
@@ -345,6 +350,16 @@ func (s *DemoChat) run(ctx context.Context, item repositories.ClaimedExecution) 
 	}
 	if err == nil {
 		s.remember(runCtx, item, transcript, text, result.reply)
+	}
+	if proposal := result.odooProposal; proposal != nil && runCtx.Err() == nil {
+		approval := models.GmailApproval{ActionType: models.ChangeOdooTask, DriveID: proposal.DriveID, AgentVersion: proposal.AgentVersion}
+		if err := s.storeApprovalProposal(runCtx, item, approval, proposal.Change); err != nil {
+			failure = atExecutionStage("approval_storage", err)
+			status, code = "failed", "ODOO_APPROVAL_STORAGE_REQUIRED"
+			return
+		}
+		status, code, result.reply = "waiting_for_approval", "", "Review the proposed Odoo task change before approving."
+		return
 	}
 	if proposal := result.calendarProposal; proposal != nil && runCtx.Err() == nil {
 		approval := models.GmailApproval{ActionType: models.CreateCalendarEvent, DriveID: proposal.DriveID, AgentVersion: proposal.AgentVersion}

@@ -1,6 +1,7 @@
 import type { ApiErrorBody } from "../../types/api";
 
 const TOKEN_KEY = "flow.session";
+export const CHAT_STORAGE_KEY = "flow.chat.conversation";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -26,17 +27,18 @@ export function getToken(): string | null {
   try {
     const parsed = JSON.parse(raw) as { token: string; expiresAt: number };
     if (Date.now() >= parsed.expiresAt) {
-      sessionStorage.removeItem(TOKEN_KEY);
+      clearToken();
       return null;
     }
     return parsed.token;
   } catch {
-    sessionStorage.removeItem(TOKEN_KEY);
+    clearToken();
     return null;
   }
 }
 
 export function saveToken(token: string, expiresInSeconds: number) {
+  clearToken();
   sessionStorage.setItem(
     TOKEN_KEY,
     JSON.stringify({ token, expiresAt: Date.now() + expiresInSeconds * 1000 }),
@@ -45,6 +47,13 @@ export function saveToken(token: string, expiresInSeconds: number) {
 
 export function clearToken() {
   sessionStorage.removeItem(TOKEN_KEY);
+  sessionStorage.removeItem(CHAT_STORAGE_KEY);
+  sessionStorage.removeItem("flow.chat.scheduleIds");
+}
+
+export function sessionExpiresAt(): number {
+  if (!getToken()) return 0;
+  return (JSON.parse(sessionStorage.getItem(TOKEN_KEY) ?? "{}") as { expiresAt: number }).expiresAt;
 }
 
 interface RequestOptions {

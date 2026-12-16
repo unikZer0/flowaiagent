@@ -76,6 +76,28 @@ export function useAssistants() {
   const [groupErrors, setGroupErrors] = useState<Partial<Record<DepartmentId, string>>>({});
   const [granting, setGranting] = useState<string | null>(null);
   const [grantError, setGrantError] = useState<string | null>(null);
+  const [switchingModel, setSwitchingModel] = useState<string | null>(null);
+  const modelConnections = (connections.data ?? []).filter((connection) =>
+    connection.status === "connected" && (connection.provider === "gemini" || connection.provider === "openai"),
+  );
+
+  async function switchModel(agent: Agent, connectionId: string) {
+    const connection = modelConnections.find((item) => item.id === connectionId);
+    if (!connection || !isAiProvider(connection.provider) || switchingModel) return;
+    setSwitchingModel(agent.id);
+    setGrantError(null);
+    try {
+      await flowApi.updateAgent(agent, {
+        model_connection_id: connection.id,
+        model: aiProvider(connection.provider).model,
+      });
+      await agents.reload();
+    } catch (err) {
+      setGrantError(err instanceof Error ? err.message : "Could not change the model");
+    } finally {
+      setSwitchingModel(null);
+    }
+  }
 
   // Once Drive is connected, quietly upgrade assistants that were made without it.
   const autoGranted = useRef(false);
@@ -184,6 +206,9 @@ export function useAssistants() {
     granting,
     grantError,
     grantDrive,
+    modelConnections,
+    switchingModel,
+    switchModel,
     creating,
     department,
     chooseDepartment,

@@ -1,0 +1,262 @@
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  overflow: hidden;
+  transition: border-color 150ms var(--ease), box-shadow 150ms var(--ease);
+}
+
+.step.is-open {
+  border-color: var(--brand-line);
+  box-shadow: 0 0 0 3px var(--brand-soft);
+}
+
+.step-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  padding: 18px 22px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.step-head:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+
+.step-head:disabled {
+  cursor: not-allowed;
+}
+
+.step-head:disabled .step-title,
+.step-head:disabled .icon-chip {
+  opacity: 0.55;
+}
+
+.step-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1.5px solid var(--line-strong);
+  color: var(--ink-2);
+  font-weight: 700;
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.step-mark.done {
+  border-color: var(--success);
+  background: var(--success);
+  color: #fff;
+}
+
+.step-text {
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.step-title {
+  font-size: var(--fs-lg);
+  font-weight: 650;
+}
+
+.step-chevron {
+  flex: none;
+  color: var(--ink-3);
+  transition: transform 200ms var(--ease);
+}
+
+.is-open .step-chevron {
+  transform: rotate(180deg);
+}
+
+.step-body {
+  padding: 4px 22px 24px 68px;
+  animation: reveal 220ms var(--ease);
+}
+
+@keyframes reveal {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+.panel-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 32px;
+  align-items: start;
+}
+
+.howto {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding-left: 22px;
+  color: var(--ink-2);
+}
+
+.howto li {
+  padding-left: 4px;
+}
+
+.howto li::marker {
+  color: var(--ink-3);
+  font-weight: 700;
+}
+
+.howto .btn {
+  display: flex;
+  width: fit-content;
+  margin-top: 8px;
+}
+
+.secret {
+  display: flex;
+  gap: 6px;
+}
+
+.done-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.code-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 18px;
+  border: 1.5px dashed var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+
+.code {
+  font-size: 2.25rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.choice legend {
+  margin-bottom: 8px;
+  font-weight: 600;
+  font-size: var(--fs-sm);
+}
+
+.choice-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font-weight: 500;
+}
+
+.choice-item.is-selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.choice-item input {
+  accent-color: var(--accent);
+}
+
+.choice-soon {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink-3);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+
+.more-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 22px;
+}
+
+.more-row .badge {
+  margin-left: auto;
+}
+
+@media (max-width: 900px) {
+  .step-body {
+    padding: 4px 16px 20px;
+  }
+
+  .panel-grid {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+
+  .step-head {
+    padding: 16px;
+    gap: 12px;
+  }
+
+  .step-head .icon-chip {
+    display: none;
+  }
+}
+
+.more-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (max-width: 900px) {
+  .more-list {
+    grid-template-columns: 1fr;
+  }
+}
+
+.field-label {
+  font-weight: 700;
+  font-size: 0.875rem;
+}
+
+.webhook-url {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  font-size: 0.875rem;
+}

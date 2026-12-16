@@ -6,12 +6,12 @@ export function ServiceStatus() {
 
   async function check() {
     setChecking(true);
-    setStatus("Checking…");
+    setStatus("กำลังตรวจสอบ…");
     try {
       const response = await fetch("/healthz", { cache: "no-store" });
-      setStatus(response.ok ? "Backend, PostgreSQL, and Redis are ready." : "The backend or its storage is unavailable.");
+      setStatus(response.ok ? "ระบบ Backend, PostgreSQL และ Redis พร้อมใช้งาน" : "ระบบ Backend หรือฐานข้อมูลยังไม่พร้อมใช้งาน");
     } catch {
-      setStatus("The backend could not be reached.");
+      setStatus("เชื่อมต่อระบบ Backend ไม่ได้");
     } finally {
       setChecking(false);
     }
@@ -19,9 +19,9 @@ export function ServiceStatus() {
 
   return (
     <main>
-      <h1>Flow AI Workforce</h1>
+      <h1>Flow AI Agent</h1>
       <button type="button" disabled={checking} onClick={() => void check()}>
-        Check service status
+        ตรวจสอบสถานะระบบ
       </button>
       <p role="status">{status}</p>
     </main>

@@ -1,0 +1,414 @@
+/*
+ * Motion for Flow AI Agent.
+ * Thesis: motion explains where you are and what the assistant just did.
+ *  - Focal: the yellow "you are here" pill glides to the page you tap (desktop rail and phone tab bar).
+ *  - Continuity: pages and lists settle in quickly; the sidebar opens with its labels following the edge.
+ *  - Feedback: each finished step pops its check and fills the line to the next step; buttons press.
+ * Routine motion stays under 350 ms. Reduced motion keeps fades and colour changes, drops travel and loops.
+ */
+
+:root {
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --rise: 8px;
+}
+
+/* ---------- Page and list arrival ---------- */
+
+.page-enter {
+  animation: page-in 300ms var(--ease-out) both;
+}
+
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--rise));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Lists that arrive as lists get a short, capped stagger. Items keep their keys, so polling never replays this. */
+.assistant-list > li,
+.dept-group,
+.recent-list > li,
+.steps > li,
+.routine,
+.approval,
+.past-list > li,
+.more-row,
+.dept-template {
+  animation: item-in 380ms var(--ease-out) both;
+}
+
+:is(.assistant-list > li, .dept-group, .recent-list > li, .steps > li, .past-list > li):nth-child(2) { animation-delay: 40ms; }
+:is(.assistant-list > li, .dept-group, .recent-list > li, .steps > li, .past-list > li):nth-child(3) { animation-delay: 80ms; }
+:is(.assistant-list > li, .dept-group, .recent-list > li, .steps > li, .past-list > li):nth-child(4) { animation-delay: 120ms; }
+:is(.assistant-list > li, .dept-group, .recent-list > li, .steps > li, .past-list > li):nth-child(5) { animation-delay: 160ms; }
+:is(.assistant-list > li, .dept-group, .recent-list > li, .steps > li, .past-list > li):nth-child(n + 6) { animation-delay: 200ms; }
+
+@keyframes item-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--rise));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ---------- Skeletons ---------- */
+
+.skeleton {
+  display: block;
+  border-radius: 6px;
+  background: linear-gradient(
+    100deg,
+    rgba(92, 104, 109, 0.09) 20%,
+    rgba(92, 104, 109, 0.17) 40%,
+    rgba(92, 104, 109, 0.09) 60%
+  );
+  background-size: 250% 100%;
+  animation: shimmer 1.5s ease-in-out infinite;
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -150% 0;
+  }
+}
+
+/* Wait a beat before showing placeholders so fast loads don't flash grey. */
+.skeleton-list,
+.skeleton-approval {
+  animation: fade-in 220ms 120ms var(--ease-out) both;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.skeleton-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 18px 22px;
+  box-shadow: none;
+}
+
+.skeleton-icon {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+}
+
+.skeleton-lines {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+}
+
+.skeleton-job {
+  display: flex;
+  gap: 32px;
+  padding: 28px 30px;
+  box-shadow: none;
+}
+
+.skeleton-dot {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+}
+
+.skeleton-phone {
+  flex: none;
+  width: 290px;
+  height: 340px;
+  border-radius: 18px;
+}
+
+.skeleton-approval {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 26px 30px;
+  box-shadow: none;
+}
+
+.skeleton-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+@media (max-width: 1100px) {
+  .skeleton-phone {
+    display: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .skeleton-pair {
+    grid-template-columns: 1fr;
+  }
+
+  .skeleton-job,
+  .skeleton-approval {
+    padding: 20px;
+  }
+}
+
+/* ---------- Buttons and small feedback ---------- */
+
+.btn {
+  transition:
+    background-color 150ms var(--ease),
+    border-color 150ms var(--ease),
+    color 150ms var(--ease),
+    box-shadow 150ms var(--ease),
+    transform 120ms var(--ease-out);
+}
+
+.btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.badge {
+  transition: background-color 220ms var(--ease), color 220ms var(--ease);
+}
+
+.dept-chip:active,
+.m-tab:active .m-tab-icon {
+  transform: scale(0.95);
+}
+
+.m-tab-icon {
+  transition: transform 120ms var(--ease-out);
+}
+
+/* ---------- "You are here" pill (focal) ---------- */
+
+.nav a {
+  isolation: isolate;
+}
+
+.nav-pill {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--brand-soft);
+  box-shadow: inset 0 0 0 1px var(--brand-line);
+  view-transition-name: rail-pill;
+}
+
+/* NavLinks opt into View Transitions; only the pill travels, the page itself uses .page-enter. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+}
+
+::view-transition-group(rail-pill),
+::view-transition-group(tab-pill) {
+  animation-duration: 380ms;
+  animation-timing-function: var(--ease-out);
+  /* The pill draws above the page while it travels; multiply keeps the icons underneath readable. */
+  mix-blend-mode: multiply;
+}
+
+::view-transition-old(rail-pill),
+::view-transition-old(tab-pill) {
+  animation: none;
+  opacity: 0;
+}
+
+::view-transition-new(rail-pill),
+::view-transition-new(tab-pill) {
+  animation: none;
+}
+
+/* ---------- Desktop sidebar open / close ---------- */
+
+.shell {
+  transition: grid-template-columns 200ms var(--ease-in);
+}
+
+.shell.is-expanded {
+  transition: grid-template-columns 340ms var(--ease-out);
+}
+
+.rail {
+  transition:
+    padding 260ms var(--ease-out),
+    border-radius 260ms var(--ease-out);
+}
+
+/* Labels stay on one line while the rail grows, then follow the edge in, one after another. */
+.rail.is-expanded .nav a,
+.rail.is-expanded .brand,
+.rail.is-expanded .account-trigger {
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.rail.is-expanded .brand-name,
+.rail.is-expanded .nav-label {
+  white-space: nowrap;
+  transition:
+    opacity 220ms var(--ease-out),
+    transform 300ms var(--ease-out);
+  transition-delay: 70ms;
+}
+
+.rail.is-expanded .nav a:nth-child(1) .nav-label { transition-delay: 90ms; }
+.rail.is-expanded .nav a:nth-child(2) .nav-label { transition-delay: 115ms; }
+.rail.is-expanded .nav a:nth-child(3) .nav-label { transition-delay: 140ms; }
+.rail.is-expanded .nav a:nth-child(4) .nav-label { transition-delay: 165ms; }
+.rail.is-expanded .nav a:nth-child(5) .nav-label { transition-delay: 190ms; }
+.rail.is-expanded .nav a:nth-child(6) .nav-label { transition-delay: 215ms; }
+.rail.is-expanded .rail-foot .nav-label { transition-delay: 230ms; }
+
+.brand-name,
+.nav-label {
+  transform: translateX(-8px);
+}
+
+.sidebar-toggle svg {
+  animation: icon-swap 260ms var(--ease-out) both;
+}
+
+@keyframes icon-swap {
+  from {
+    opacity: 0;
+    transform: rotate(-90deg) scale(0.7);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ---------- Job steps: check pops, line fills ---------- */
+
+.job-step.is-done:not(:last-child)::before {
+  background: var(--line);
+}
+
+.job-step:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: 15px;
+  top: 32px;
+  bottom: 2px;
+  width: 2px;
+  background: var(--success);
+  transform: scaleY(0);
+  transform-origin: top;
+  transition: transform 420ms var(--ease-out) 120ms;
+}
+
+.job-step.is-done:not(:last-child)::after {
+  transform: scaleY(1);
+}
+
+.is-done .job-step-mark {
+  animation: step-pop 420ms var(--ease-out) both;
+}
+
+.is-done .job-step-mark svg {
+  stroke-dasharray: 24;
+  animation: check-draw 320ms 90ms var(--ease-out) both;
+}
+
+@keyframes step-pop {
+  0% {
+    transform: scale(0.8);
+  }
+  55% {
+    transform: scale(1.08);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes check-draw {
+  from {
+    stroke-dashoffset: 24;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.is-current .job-step-label {
+  animation: fade-in 240ms var(--ease-out) both;
+}
+
+/* ---------- Reduced motion: keep fades and colour, drop travel and loops ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --rise: 0px;
+  }
+
+  .shell,
+  .shell.is-expanded,
+  .rail,
+  .job-step:not(:last-child)::after,
+  .setup-bar span {
+    transition: none;
+  }
+
+  .rail.is-expanded .brand-name,
+  .rail.is-expanded .nav-label {
+    transition: opacity 120ms linear;
+    transition-delay: 0ms !important;
+  }
+
+  .brand-name,
+  .nav-label {
+    transform: none;
+  }
+
+  .skeleton {
+    animation: none;
+  }
+
+  .is-current .job-step-mark::after,
+  .is-done .job-step-mark,
+  .is-done .job-step-mark svg,
+  .sidebar-toggle svg {
+    animation: none;
+  }
+
+  .spin {
+    animation-duration: 2.4s;
+  }
+
+  .btn:active:not(:disabled),
+  .dept-chip:active,
+  .m-tab:active .m-tab-icon {
+    transform: none;
+  }
+
+  ::view-transition-group(*) {
+    animation-duration: 0s;
+  }
+}

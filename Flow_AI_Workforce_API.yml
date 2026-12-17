@@ -45,7 +45,7 @@ paths:
                 password: {type: string, format: password, maxLength: 72}
       responses:
         '200':
-          description: A 15-minute demo access token
+          description: A 24-hour demo access token
           content:
             application/json:
               schema:
@@ -59,7 +59,7 @@ paths:
                     properties:
                       access_token: {type: string}
                       token_type: {type: string, enum: [Bearer]}
-                      expires_in: {type: integer, enum: [900]}
+                      expires_in: {type: integer, enum: [86400]}
         '400':
           $ref: '#/components/responses/HTTP400'
         '401':
@@ -117,7 +117,7 @@ paths:
                     properties:
                       access_token: {type: string}
                       token_type: {type: string, enum: [Bearer]}
-                      expires_in: {type: integer, enum: [900]}
+                      expires_in: {type: integer, enum: [86400]}
                       google_workspace:
                         type: object
                         required: [drive_id, gmail_id]

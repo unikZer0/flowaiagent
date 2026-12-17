@@ -88,7 +88,7 @@ func (s *DemoChat) Get(ctx context.Context, bearer, executionID string) (models.
 		return models.Execution{}, "", err
 	}
 	execution, err := s.store.Get(ctx, member.Company.ID, member.ID, executionID)
-	if err != nil || execution.Status == "queued" || execution.Status == "running" || execution.Status == "cancelled" {
+	if err != nil || execution.Status == "queued" || execution.Status == "cancelled" {
 		return execution, "", err
 	}
 	item := repositories.ClaimedExecution{ID: executionID, CompanyID: member.Company.ID, MemberID: member.ID}
@@ -97,7 +97,11 @@ func (s *DemoChat) Get(ctx context.Context, bearer, executionID string) (models.
 			execution.ScheduleProposal = &proposal.Task
 		}
 	}
-	text, err := s.cache.Get(ctx, chatCacheKey("reply", item)).Result()
+	kind := "reply"
+	if execution.Status == "running" {
+		kind = "partial"
+	}
+	text, err := s.cache.Get(ctx, chatCacheKey(kind, item)).Result()
 	if errors.Is(err, redis.Nil) {
 		err = nil
 	}
@@ -330,7 +334,15 @@ func (s *DemoChat) run(ctx context.Context, item repositories.ClaimedExecution) 
 		return
 	}
 	go s.watchCancellation(runCtx, item.ID, cancel)
-	result, err = s.engine.Run(runCtx, item, text, transcript.Messages)
+	partialKey := chatCacheKey("partial", item)
+	result, err = s.engine.Run(runCtx, item, text, transcript.Messages, func(partial string) {
+		if partial == "" {
+			_ = s.cache.Del(runCtx, partialKey).Err()
+			return
+		}
+		_ = s.cache.Set(runCtx, partialKey, partial, 2*time.Minute).Err()
+	})
+	_ = s.cache.Del(runCtx, partialKey).Err()
 	failure = err
 	if result.scheduleProposal != nil && runCtx.Err() == nil {
 		task, proposalErr := s.saveTaskProposal(runCtx, item, *result.scheduleProposal)

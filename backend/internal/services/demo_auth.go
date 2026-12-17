@@ -12,7 +12,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
-const DemoTokenLifetime = 15 * time.Minute
+const DemoTokenLifetime = 24 * time.Hour
 const demoIssuer = "flow-workforce-demo"
 
 var (

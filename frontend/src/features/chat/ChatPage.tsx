@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
+  Activity,
+  ArrowUpRight,
   ArrowUp,
   CalendarClock,
   Check,
@@ -8,6 +10,7 @@ import {
   FileSearch2,
   ChevronDown,
   ListChecks,
+  Pencil,
   RotateCcw,
   type LucideIcon,
 } from "lucide-react";
@@ -17,15 +20,25 @@ import { EXECUTION_STATUS, StatusBadge } from "../../components/StatusBadge";
 import { Thinking } from "../../components/Thinking";
 import { ToolIcon } from "../../components/ToolIcon";
 import { documentLink } from "../../services/documentLink";
-import type { Agent, Execution } from "../../types/api";
+import type { Agent, Execution, Task } from "../../types/api";
 import { departmentOf } from "../departments/departments";
 import { isWorking, useChat } from "./useChat";
+import { ChatApproval } from "./ChatApproval";
+import { ReplyText } from "./ReplyText";
+import { ScheduleCard } from "./ScheduleCard";
 import "./Chat.css";
 
 const SUGGESTIONS = [
   { text: "สรุปเอกสารโครงการใน Google Drive", Icon: FileSearch2 },
   { text: "มีเรื่องอะไรในเอกสารที่ต้องตัดสินใจบ้าง?", Icon: ListChecks },
   { text: "ตั้งงานสรุปเอกสารทุกวันจันทร์ 8 โมง", Icon: CalendarClock },
+];
+
+const CEO_SUGGESTIONS = [
+  { text: "วันนี้มีเรื่องอะไรที่ผมควรให้ความสำคัญก่อน?", Icon: ListChecks },
+  { text: "สัปดาห์นี้มีความเสี่ยงอะไรที่ควรจับตา?", Icon: Activity },
+  { text: "มีเรื่องไหนที่ต้องให้ผมตัดสินใจ?", Icon: CalendarClock },
+  { text: "ผมยังไม่รู้จะถามอะไร ช่วยแนะนำคำถามที่ CEO ควรรู้จากข้อมูลที่เชื่อมไว้หน่อย", Icon: FileSearch2 },
 ];
 
 export function ChatPage() {
@@ -35,10 +48,13 @@ export function ChatPage() {
   const [copyNotice, setCopyNotice] = useState<{ id: string; ok: boolean }>();
   const hasMessages = m.messages.length > 0;
   const { activeAgents, selectedAgent, sending, draft } = m;
+  const waiting = selectedAgent ? m.agentBusy(selectedAgent.id) : sending;
   const department = selectedAgent ? departmentOf(selectedAgent.department) : undefined;
   const AgentIcon = department?.Icon ?? FileSearch2;
-  // The agent's own department example comes first, so each chat starts with something it is good at.
-  const suggestions = department?.example.ask
+  // Existing AI CEO agents may have been created before department labels were added.
+  const isCEO = department?.id === "ceo" ||
+    (department?.id === "other" && selectedAgent?.name.trim().toLowerCase() === "ai ceo");
+  const suggestions = isCEO ? CEO_SUGGESTIONS : department?.example.ask
     ? [{ text: department.example.ask, Icon: department.Icon }, ...SUGGESTIONS]
     : SUGGESTIONS;
 
@@ -100,7 +116,7 @@ export function ChatPage() {
                     <Pencil size={16} aria-hidden />
                   </button>
                   {copyNotice?.id === message.id && (
-                    <span role="status">{copyNotice.ok ? "Copied" : "Could not copy"}</span>
+                    <span role="status">{copyNotice?.ok ? "Copied" : "Could not copy"}</span>
                   )}
                 </div>
               </article>
@@ -124,6 +140,7 @@ export function ChatPage() {
                     confirmingTask={m.confirmingTask}
                     onConfirmSchedule={m.confirmSchedule}
                     onExecutionUpdate={m.updateExecution}
+                    onFollowUp={message.id === m.messages.at(-1)?.id ? (question) => void m.send(question) : undefined}
                   />
                 )}
               </FlowMessage>
@@ -134,7 +151,6 @@ export function ChatPage() {
               <Thinking />
             </FlowMessage>
           )}
-          <div ref={threadEnd} className="chat-thread-end" />
         </div>
       ) : (
         <div className="chat-welcome">
@@ -154,6 +170,18 @@ export function ChatPage() {
       <div className="chat-compose-wrap">
         {m.error && <ErrorNotice message={m.error} />}
         {m.agentsError && <ErrorNotice message={m.agentsError} onRetry={() => void m.reloadAgents()} />}
+        {!hasMessages && (
+          <>
+            <div className="chat-suggestions" aria-label="ลองเริ่มจากคำสั่งเหล่านี้">
+              {suggestions.map(({ text, Icon }) => (
+                <button key={text} type="button" onClick={() => { m.setDraft(text); inputRef.current?.focus(); }}>
+                  <Icon size={17} aria-hidden />
+                  <span>{text}</span>
+                </button>
+              ))}
+            </div>
+          </>
+        )}
         <form className="chat-composer" onSubmit={submit}>
           <textarea
             ref={inputRef}
@@ -182,18 +210,6 @@ export function ChatPage() {
           </div>
         </form>
 
-        {!hasMessages && (
-          <>
-            <div className="chat-suggestions" aria-label="ลองเริ่มจากคำสั่งเหล่านี้">
-              {suggestions.map(({ text, Icon }) => (
-                <button key={text} type="button" onClick={() => { m.setDraft(text); inputRef.current?.focus(); }}>
-                  <Icon size={17} aria-hidden />
-                  <span>{text}</span>
-                </button>
-              ))}
-            </div>
-          </>
-        )}
       </div>
     </section>
   );
@@ -280,9 +296,10 @@ interface FlowReplyProps {
   confirmingTask?: string;
   onConfirmSchedule: (execution: Execution, task: Task) => Promise<void>;
   onExecutionUpdate: (execution: Execution) => void;
+  onFollowUp?: (question: string) => void;
 }
 
-function FlowReply({ execution, confirmingTask, onConfirmSchedule, onExecutionUpdate }: FlowReplyProps) {
+function FlowReply({ execution, confirmingTask, onConfirmSchedule, onExecutionUpdate, onFollowUp }: FlowReplyProps) {
   const steps = execution?.steps ?? [];
   const done = steps.filter((step) => step.state === "done");
   const trail = done.length > 0 && (
@@ -304,19 +321,24 @@ function FlowReply({ execution, confirmingTask, onConfirmSchedule, onExecutionUp
 
   if (!execution || isWorking(execution)) {
     const current = steps.find((step) => step.state === "current");
+    const partial = execution?.reply?.split(/(?:^|\n)FOLLOW_UP:/, 1)[0];
     return (
       <div className="chat-reply">
         {trail}
-        <Thinking label={current?.label} />
+        {partial ? <ReplyText text={partial} /> : <Thinking label={current?.label} />}
       </div>
     );
   }
 
   const url = documentLink(execution.result?.url, execution.result_ref);
+  const reply = execution.reply ?? "";
+  const followUps = reply.match(/(?:^|\n)(?:FOLLOW_UP: [^\n]+\n?)+\s*$/)?.[0];
+  const replyText = followUps ? reply.slice(0, -followUps.length).trimEnd() : reply;
+  const questions = followUps?.trim().split("\n").map((line) => line.slice("FOLLOW_UP: ".length).trim()).slice(0, 3) ?? [];
   return (
     <div className="chat-reply">
       {trail}
-      {execution.reply && !execution.schedule_proposal && <ReplyText text={execution.reply} />}
+      {replyText && !execution.schedule_proposal && <ReplyText text={replyText} />}
       {execution.status === "completed" && (
         <>
           {!execution.reply && <p>เสร็จแล้ว{execution.result ? " สรุปไว้ใน Google Docs ให้แล้ว" : ""}</p>}
@@ -352,6 +374,17 @@ function FlowReply({ execution, confirmingTask, onConfirmSchedule, onExecutionUp
       {["failed", "cancelled", "needs_reconciliation"].includes(execution.status) && (
         <div className="chat-execution">
           <StatusBadge info={EXECUTION_STATUS[execution.status]} />
+        </div>
+      )}
+      {execution.status === "completed" && onFollowUp && questions.length > 0 && (
+        <div className="chat-follow-ups" role="group" aria-label="คำถามแนะนำ">
+          <strong>คำถามแนะนำ</strong>
+          {questions.map((question, index) => (
+            <button key={index} type="button" className="chat-follow-up" onClick={() => onFollowUp(question)}>
+              <span>{question}</span>
+              <ArrowUpRight size={16} aria-hidden />
+            </button>
+          ))}
         </div>
       )}
     </div>

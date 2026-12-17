@@ -4,6 +4,7 @@ import { AssistantsPage } from "./features/assistants/AssistantsPage";
 import { SessionProvider, useSession } from "./features/auth/SessionProvider";
 import { SignInPage } from "./features/auth/SignInPage";
 import { LandingPage } from "./features/landing/LandingPage";
+import { LegalPage } from "./features/landing/LegalPage";
 import { ConnectionsPage } from "./features/connections/ConnectionsPage";
 import { ChatPage } from "./features/chat/ChatPage";
 import { OverviewPage } from "./features/overview/OverviewPage";
@@ -47,6 +48,10 @@ function SignedOutRoutes() {
 
 function AppRoutes() {
   const { signedIn } = useSession();
+  const { pathname } = useLocation();
+  const publicPath = pathname.replace(/\/+$/, "");
+  if (publicPath === "/privacy") return <LegalPage page="privacy" />;
+  if (publicPath === "/terms") return <LegalPage page="terms" />;
   if (!signedIn) return <SignedOutRoutes />;
   return (
     <Routes>

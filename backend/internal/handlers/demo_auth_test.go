@@ -66,8 +66,8 @@ func TestDemoSignIn(t *testing.T) {
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(good.Body.Bytes(), &body); err != nil || good.Code != 200 ||
-		good.Header().Get("Cache-Control") != "no-store" || body.Data.Token == "" || body.Data.Expires != 900 {
-		t.Fatalf("successful login did not issue a 15-minute non-cacheable token (status %d)", good.Code)
+		good.Header().Get("Cache-Control") != "no-store" || body.Data.Token == "" || body.Data.Expires != 86400 {
+		t.Fatalf("successful login did not issue a 24-hour non-cacheable token (status %d)", good.Code)
 	}
 	if throttled := login(app, "fixture-password"); throttled.Code != 429 {
 		t.Fatalf("rapid retry returned %d", throttled.Code)

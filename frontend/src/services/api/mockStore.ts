@@ -231,7 +231,7 @@ export const mockApi = {
     if (!email.includes("@") || password.length < 1) {
       throw Object.assign(new Error("ข้อมูลเข้าสู่ระบบไม่ถูกต้อง"), { status: 401 });
     }
-    return { access_token: "demo-token", token_type: "Bearer" as const, expires_in: 900 };
+    return { access_token: "demo-token", token_type: "Bearer" as const, expires_in: 86400 };
   },
 
   async getCompany() {

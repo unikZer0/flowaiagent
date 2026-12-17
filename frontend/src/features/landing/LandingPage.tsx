@@ -191,6 +191,10 @@ export function LandingPage() {
 
       <footer className="lp-footer">
         <span>Flow AI Agent</span>
+        <nav className="lp-legal-links" aria-label="Legal">
+          <Link to="/privacy">Privacy Policy</Link>
+          <Link to="/terms">Terms of Service</Link>
+        </nav>
         <span>POWERED BY AA&amp;CC</span>
       </footer>
     </div>

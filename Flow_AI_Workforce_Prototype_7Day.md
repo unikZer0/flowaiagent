@@ -144,9 +144,9 @@ Use PR00–PR07 below, distinct from the full product P00–P20. They select a l
 #### Approved demo sign-in contract
 
 - `POST /api/v1/auth/login` accepts JSON with `email` and `password` for a pre-provisioned demo member. The endpoint is available only in explicitly enabled demo deployments.
-- On success it returns HTTP 200 with `success: true` and `data` containing `access_token`, `token_type: "Bearer"`, and `expires_in: 900`. The JWT identifies the member. Protected requests resolve membership and entitlement from server-side state.
+- On success it returns HTTP 200 with `success: true` and `data` containing `access_token`, `token_type: "Bearer"`, and `expires_in: 86400`. The JWT identifies the member. Protected requests resolve membership and entitlement from server-side state.
 - Use the shared JSON error envelope. Malformed input returns 400, failed sign-in returns a generic 401, authenticated members without an active entitlement receive 403 on protected work, and rate-limited login requests receive 429. Login responses use `Cache-Control: no-store`.
-- Provision only isolated demo accounts. Sessions expire after 15 minutes and can be renewed by signing in again. Public registration, refresh, and password reset are outside this prototype contract.
+- Provision only isolated demo accounts. Sessions expire after 24 hours and can be renewed by signing in again. Public registration, refresh, and password reset are outside this prototype contract.
 
 ### PR02 — Customer setup and BYOK (Day 2)
 - Implement customer agent create/edit/activation, connection create/test, encrypted credentials and authorized tool listing. Model/provider choices must derive from implemented capability catalog/configuration, not hardcoded frontend commercial rules.

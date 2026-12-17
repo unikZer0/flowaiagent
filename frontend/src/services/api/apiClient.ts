@@ -48,6 +48,7 @@ export function saveToken(token: string, expiresInSeconds: number) {
 export function clearToken() {
   sessionStorage.removeItem(TOKEN_KEY);
   sessionStorage.removeItem(CHAT_STORAGE_KEY);
+  sessionStorage.removeItem("flow.chat.v1");
   sessionStorage.removeItem("flow.chat.scheduleIds");
 }
 

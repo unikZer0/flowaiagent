@@ -56,7 +56,8 @@
 
 .chat-compose-wrap {
   width: min(100%, 820px);
-  margin: 0 auto;
+  margin: auto auto 0;
+  flex-shrink: 0;
 }
 
 .chat-composer {
@@ -152,7 +153,7 @@
   display: grid;
   gap: 4px;
   width: min(100%, 650px);
-  margin: 0 auto;
+  margin: 0 auto 12px;
 }
 
 .chat-suggestions button {
@@ -447,6 +448,56 @@ a.chat-result:hover {
   overflow-wrap: anywhere;
 }
 
+.chat-follow-ups {
+  display: grid;
+  max-width: 40rem;
+  gap: 8px;
+  margin-top: 20px;
+}
+
+.chat-follow-ups > strong {
+  margin-bottom: 2px;
+  font-size: var(--fs-sm);
+  color: var(--ink-3);
+}
+
+.chat-follow-up {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-2);
+  color: inherit;
+  font: inherit;
+  line-height: 1.45;
+  text-align: start;
+  cursor: pointer;
+}
+
+.chat-follow-up span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.chat-follow-up svg {
+  flex: none;
+  color: var(--brand);
+}
+
+.chat-follow-up:hover {
+  border-color: var(--brand-line);
+  background: var(--brand-soft);
+}
+
+.chat-follow-up:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
 .chat-reply-markdown > * {
   margin: 0;
 }
@@ -543,15 +594,6 @@ a.chat-result:hover {
   width: min(100%, 820px);
   margin: 0 auto 8px;
   padding-inline: 44px;
-}
-
-/* Before the first message: the pills sit at the top and the greeting and composer stay centred below. */
-.chat-page:not(.has-messages) .chat-agents {
-  margin-bottom: auto;
-}
-
-.chat-page:not(.has-messages) .chat-compose-wrap {
-  margin-bottom: auto;
 }
 
 .chat-agent-tabs {

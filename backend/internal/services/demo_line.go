@@ -14,6 +14,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -204,7 +205,12 @@ func (s Line) accept(ctx context.Context, company, id, token string, event lineE
 		if err != nil {
 			return err
 		}
-		return lineReply(ctx, token, event.ReplyToken, map[string]string{"type": "text", "text": "LINE is connected to Flow. Send a task to your worker, or send disconnect to unlink."})
+		messages := lineSuggestionCard([]any{map[string]string{"type": "text", "text": "LINE is connected to Flow. Send a task to your worker, or send disconnect to unlink."}}, []string{
+			"วันนี้มีเรื่องอะไรที่ควรจัดการก่อน?",
+			"สัปดาห์นี้มีความเสี่ยงอะไรที่ควรจับตา?",
+			"มีเรื่องไหนที่ต้องให้ผมตัดสินใจ?",
+		})
+		return lineReply(ctx, token, event.ReplyToken, messages...)
 	}
 	if event.Type != "message" || event.Message.Type != "text" {
 		return nil
@@ -290,11 +296,11 @@ func (s Line) offerLink(ctx context.Context, id, token string, event lineEvent) 
 	return lineReply(ctx, token, event.ReplyToken, map[string]any{"type": "template", "altText": "Connect to Flow", "template": template})
 }
 
-func lineReply(ctx context.Context, token, reply string, message any) error {
+func lineReply(ctx context.Context, token, reply string, messages ...any) error {
 	if reply == "" {
 		return nil
 	}
-	payload, err := json.Marshal(map[string]any{"replyToken": reply, "messages": []any{message}})
+	payload, err := json.Marshal(map[string]any{"replyToken": reply, "messages": messages})
 	if err != nil {
 		return err
 	}
@@ -363,6 +369,10 @@ func (s Line) deliver(ctx context.Context) {
 			return
 		}
 	}
+	var questions []string
+	if status == "completed" && item.TaskID == "" {
+		reply, questions = splitLineSuggestions(reply)
+	}
 	if reply == "" {
 		reply = "Run " + item.ID + " finished with status " + status + "."
 		if code != "" {
@@ -373,7 +383,8 @@ func (s Line) deliver(ctx context.Context) {
 		reply = limitLineText(reply, 4500) + "\n\n" + link
 	}
 	if len(messages) == 0 {
-		messages = []any{map[string]string{"type": "text", "text": limitLineText(reply, 5000)}}
+		messages = lineTextMessages(reply)
+		messages = lineSuggestionCard(messages, questions)
 	}
 	payload, _ := json.Marshal(map[string]any{"to": item.LineUser, "messages": messages})
 	httpStatus, err := lineRequest(ctx, http.MethodPost, "/v2/bot/message/push", credentials.Token, retryKey, payload, nil)
@@ -384,6 +395,72 @@ func (s Line) deliver(ctx context.Context) {
 	case httpStatus >= 400 && httpStatus < 500 && httpStatus != 429:
 		_ = s.Store.FinishDeliveryState(ctx, item.ID, status, fmt.Sprintf("LINE_HTTP_%d", httpStatus))
 	}
+}
+
+var lineMarkdownLink = regexp.MustCompile(`\[([^\[\]\n]+)\]\((https?://[^\s)]+)\)`)
+
+func lineTextMessages(reply string) []any {
+	reply = lineMarkdownLink.ReplaceAllString(reply, "${1}\n${2}\n")
+	reply = strings.NewReplacer("**", "", "__", "").Replace(reply)
+	reply = strings.TrimSpace(reply)
+	// Reserve one slot in LINE's five-message push for the suggestion card.
+	const shortLimit = 550
+	const maxMessages = 4
+	messages := make([]any, 0, maxMessages)
+	for reply != "" && len(messages) < maxMessages {
+		chunk := limitLineText(reply, shortLimit)
+		if len(messages) == maxMessages-1 {
+			chunk = limitLineText(reply, 5000)
+		} else if len(chunk) < len(reply) {
+			if split := strings.LastIndexByte(chunk, '\n'); split > 0 {
+				chunk = chunk[:split]
+			} else if split := strings.LastIndexByte(chunk, ' '); split > 0 {
+				chunk = chunk[:split]
+			} else if end := strings.IndexAny(reply, " \t\n"); end > len(chunk) && end <= len(limitLineText(reply, 5000)) {
+				chunk = reply[:end]
+			}
+		}
+		messages = append(messages, map[string]string{"type": "text", "text": strings.TrimSpace(chunk)})
+		reply = strings.TrimSpace(reply[len(chunk):])
+	}
+	return messages
+}
+
+func splitLineSuggestions(reply string) (string, []string) {
+	lines := strings.Split(strings.TrimSpace(reply), "\n")
+	end := len(lines)
+	for end > 0 && strings.HasPrefix(strings.TrimSpace(lines[end-1]), "FOLLOW_UP: ") {
+		end--
+	}
+	questions := make([]string, 0, 3)
+	for _, line := range lines[end:] {
+		question := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "FOLLOW_UP: "))
+		if question != "" && limitLineText(question, 300) == question {
+			questions = append(questions, question)
+		}
+		if len(questions) == 3 {
+			break
+		}
+	}
+	return strings.TrimSpace(strings.Join(lines[:end], "\n")), questions
+}
+
+func lineSuggestionCard(messages []any, questions []string) []any {
+	if len(questions) == 0 {
+		return messages
+	}
+	rows := make([]map[string]any, 0, len(questions))
+	for _, question := range questions {
+		rows = append(rows, map[string]any{
+			"type": "box", "layout": "vertical", "paddingAll": "12px",
+			"backgroundColor": "#F5F1E8", "cornerRadius": "8px",
+			"contents": []map[string]any{{
+				"type": "text", "text": question, "wrap": true, "size": "sm", "color": "#262019",
+			}},
+			"action": map[string]string{"type": "message", "label": "ส่งคำถาม", "text": question},
+		})
+	}
+	return lineReviewCard("คำถามแนะนำ", []string{"แตะเพื่อส่งคำถาม"}, messages, rows...)
 }
 
 func limitLineText(text string, limit int) string {

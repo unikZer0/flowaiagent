@@ -25,6 +25,7 @@ export type ConnectionProvider =
   | "google"
   | "gemini"
   | "openai"
+  | "gmail"
   | "anthropic"
   | "deepseek"
   | "qwen"

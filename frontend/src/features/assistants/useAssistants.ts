@@ -13,19 +13,27 @@ export interface AssistantDraft {
   department: DepartmentId;
 }
 
+const GMAIL_TOOL_IDS = new Set(["search_gmail_messages", "read_gmail_message", "send_gmail_message"]);
+
+function toolConnectionIds(setup: SetupStatus, toolIds: string[]): string[] {
+  const connections: string[] = [];
+  if (toolIds.length > 0 && setup.google) connections.push(setup.google.id);
+  if (toolIds.some((id) => GMAIL_TOOL_IDS.has(id)) && setup.gmail) connections.push(setup.gmail.id);
+  return connections;
+}
+
 /** Creates an assistant with the grants the backend accepts. Shared with first-run setup. */
 export async function createAssistant(input: AssistantDraft, setup: SetupStatus) {
   if (!setup.ai) throw new Error("ใส่ AI Key ที่หน้าการเชื่อมต่อก่อน");
-  // Grant every tool the backend offers. It lists none until Google Drive is connected,
-  // and tools need exactly one Google connection alongside them.
-  const toolIds = setup.google ? await flowApi.listTools() : [];
+  // Grant every available tool, along with each account it uses.
+  const toolIds = setup.google || setup.gmail ? await flowApi.listTools() : [];
   return flowApi.createAgent({
     ...input,
     model_connection_id: setup.ai.id,
     // Gemini must match GEMINI_MODEL on the backend (VITE_AI_MODEL).
     model: isAiProvider(setup.ai.provider) ? aiProvider(setup.ai.provider).model : aiProvider("gemini").model,
     tool_ids: toolIds,
-    connection_ids: toolIds.length > 0 && setup.google ? [setup.google.id] : [],
+    connection_ids: toolConnectionIds(setup, toolIds),
   });
 }
 
@@ -50,7 +58,7 @@ async function runGrant(only?: Agent[]): Promise<number> {
   if (toolIds.length === 0) return 0;
   const targets = (only ?? (await flowApi.listAgents())).filter(lacksDrive);
   for (const agent of targets) {
-    await flowApi.updateAgent(agent, { tool_ids: toolIds, connection_ids: [setup.google.id] });
+    await flowApi.updateAgent(agent, { tool_ids: toolIds, connection_ids: toolConnectionIds(setup, toolIds) });
   }
   return targets.length;
 }

@@ -22,6 +22,7 @@ export interface SetupStatus {
   line: Connection | undefined;
   phoneLinked: boolean;
   google: Connection | undefined;
+  gmail: Connection | undefined;
   ai: Connection | undefined;
   doneCount: number;
   total: number;
@@ -38,6 +39,7 @@ export function deriveSetup(connections: Connection[] | null): SetupStatus {
   const line = list.find((c) => c.provider === "line" && ok(c));
   const phoneLinked = Boolean(line?.capabilities.includes("owner_linked")) || ownerLinkedHere(line?.id);
   const google = list.find((c) => c.provider === "google" && ok(c));
+  const gmail = list.find((c) => c.provider === "gmail" && ok(c));
   const ai = list.find((c) => isAiProvider(c.provider) && ok(c));
   const done = [Boolean(line), phoneLinked, Boolean(google), Boolean(ai)];
   const order: SetupStepId[] = ["line", "phone", "google", "ai"];
@@ -46,6 +48,7 @@ export function deriveSetup(connections: Connection[] | null): SetupStatus {
     line,
     phoneLinked,
     google,
+    gmail,
     ai,
     doneCount: done.filter(Boolean).length,
     total: done.length,
